@@ -16,22 +16,26 @@ Compile a model once, then solve it again as demand and capacity change.
 
 ## Quick start
 
-With Python 3.10+ and Git installed, add PLiRA to a [uv](https://docs.astral.sh/uv/) project.
+Add PLiRA to a [uv](https://docs.astral.sh/uv/) project with Python 3.10 or later.
+This URL pins the source to a specific GitHub commit.
 
 ```sh
-uv add --raw 'plira @ git+https://github.com/itesoro/plira.git@master'
+uv add --raw 'plira @ https://github.com/itesoro/plira/archive/62df4ed32f3c84a24f437b3c4d8af7b8d47f300d38c3b9edd9cbd7a6ffc57b38.zip'
 ```
 
-Commit `uv.lock` and use `uv sync --locked` to install the same commit on other machines.
-To pin the dependency itself, replace `master` with a full commit SHA or a [published release](https://github.com/itesoro/plira/releases) tag such as `v0.4.0` once available.
+Commit `uv.lock` and use `uv sync --locked` to reproduce the installation.
+For a [published release](https://github.com/itesoro/plira/releases), use the wheel URL from its assets in place of the ZIP URL.
 
-For `setup.cfg`, use the same Git URL with a pinned revision.
+<details>
+<summary>Using <code>setup.cfg</code></summary>
 
 ```ini
 [options]
 install_requires =
-    plira @ git+https://github.com/itesoro/plira.git@<full-commit-sha>
+    plira @ https://github.com/itesoro/plira/archive/62df4ed32f3c84a24f437b3c4d8af7b8d47f300d38c3b9edd9cbd7a6ffc57b38.zip
 ```
+
+</details>
 
 Two classes share a lab for four hours.
 The first class requests 1.5 hours and has priority.
