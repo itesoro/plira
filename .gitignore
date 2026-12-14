@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+*.nb[ci]
+*.egg-info/
+build/
+dist/
+.venv/
+.coverage*
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.numba-cache/

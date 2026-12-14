@@ -1,0 +1,49 @@
+[build-system]
+requires = ["setuptools>=77.0.3", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "plira"
+version = "0.4.0"
+description = "Allocate a shared resource with convex piecewise-linear costs in Python."
+requires-python = ">=3.10"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+dependencies = ["numpy>=1.24", "numba>=0.60"]
+
+[project.urls]
+Repository = "https://github.com/itesoro/plira"
+Documentation = "https://github.com/itesoro/plira/blob/master/API.md"
+Examples = "https://github.com/itesoro/plira/blob/master/docs/usage.md"
+Issues = "https://github.com/itesoro/plira/issues"
+
+[project.optional-dependencies]
+test = ["pytest>=8", "scipy>=1.11", "coverage>=7.6", "mypy>=1.15"]
+
+[tool.setuptools]
+include-package-data = false
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+plira = ["py.typed"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+
+[[tool.mypy.overrides]]
+module = ["numba.*"]
+ignore_missing_imports = true
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "B", "UP"]
+
+[tool.ruff.lint.isort]
+combine-as-imports = true
