@@ -1,7 +1,7 @@
 # Development
 
 [API reference](api-reference.md) defines the public contract.
-Read [AGENTS.md](../AGENTS.md) before changing code or tests.
+Use the [Review guidelines](review-guidelines.md) to check a proposed change.
 
 ## Verify a checkout
 
@@ -21,9 +21,10 @@ The second runs the same code in Python so coverage.py can observe the paths tak
 [Numba's coverage integration](https://numba.readthedocs.io/en/stable/user/code_coverage.html) reports compilation events, which cannot tell you which branches ran.
 Use a fresh `NUMBA_CACHE_DIR` when changing imported functions or enabling `NUMBA_BOUNDSCHECK=1`.
 
-## Test the contract
+## Test public behavior
 
 The tests use the public package and the examples in the [API reference](api-reference.md).
+When the contract leaves a choice open, make clear why users would reasonably expect the behavior a test requires.
 When several allocations are optimal, compare feasibility and costs at every priority.
 Check the allocation itself when the contract determines it, including the all-zero optimum.
 
@@ -33,7 +34,7 @@ SciPy is needed only for the reference programs.
 
 Inspect uncovered branches. For example, a guard against an invalid operation code is unreachable through a well-formed model.
 Keep checks for internal corruption without constructing invalid private objects in tests.
-If a user can trigger a branch, identify the guarantee that should hold there and test it through the public API.
+If a user can trigger a branch, test the relevant guarantee or reasonable user expectation through the public API.
 
 ## Distribution
 
