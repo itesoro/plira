@@ -202,7 +202,7 @@ class Solver:
         Notes
         -----
         For continuous quantities, express any acceptable deviation in
-        the model, for example `m.constraint(x >= t - eps, x <= t + eps)`.
+        the model, for example `m.constraint(x - t, lb=-eps, ub=eps)`.
         Float64 rounding can affect feasibility near a boundary.
         A discrete solution is optimized on the grid. Rounding a continuous
         optimum can change feasibility and optimality. PLiRA prefers

@@ -32,6 +32,82 @@ def test_freeze_and_reuse_without_aliases():
     assert s.solve(budget=10, target=6)[x, y] == first[x, y]
 
 
+def test_shared_bounds_apply_to_each_expression():
+    m = Model()
+    target = m.parameter("target")
+    direction = m.parameter("direction")
+    x, y = [m.variable(name, ub=20, integer=True) for name in "xy"]
+    result = m.constraint(x - target, y - target, lb=-5, ub=5)
+    assert result is None
+    m.minimize(direction * (x - y))
+    solver = m.compile()
+    assert solver.solve(target=10, direction=1)[x, y] == (5, 15)
+    assert solver.solve(target=12, direction=-1)[x, y] == (17, 7)
+
+
+def test_one_sided_bounds_leave_the_other_side_unrestricted():
+    m = Model()
+    direction = m.parameter("direction")
+    x, y = [m.variable(name, lb=-5, ub=5) for name in "xy"]
+    m.constraint(x, lb=None, ub=0)
+    m.constraint(y, lb=0, ub=None)
+    m.minimize(direction * (x - y))
+    solver = m.compile()
+    assert solver.solve(direction=1)[x, y] == (-5, 5)
+    assert solver.solve(direction=-1)[x, y] == (0, 0)
+
+
+def test_parameter_bounds_can_coincide_or_be_infeasible():
+    m = Model()
+    a, b = [m.parameter(name) for name in "ab"]
+    x = m.variable("x", ub=10, step=0.25)
+    m.constraint(x, lb=a+1, ub=b-1)
+    m.minimize(-x)
+    solver = m.compile(a=1)
+    assert solver.solve(b=3)[x] == 2
+    with pytest.raises(SolveError) as err:
+        solver.solve(b=2)
+    assert err.value.status == INFEASIBLE
+    assert solver.solve(b=3.4)[x] == 2.25
+
+
+def test_invalid_constraint_bounds_and_arguments():
+    m = Model()
+    x = m.variable("x", ub=5)
+    foreign = Model().parameter("p")
+    with pytest.raises(ValueError):
+        m.constraint(lb=0)
+    with pytest.raises(ValueError):
+        m.constraint(foreign, ub=1)
+    with pytest.raises(ValueError):
+        m.constraint(x, lb=foreign)
+    with pytest.raises(ValueError):
+        m.constraint(x, ub=math.inf)
+    with pytest.raises(TypeError):
+        m.constraint(x, lb=None, ub=None)
+    with pytest.raises(TypeError):
+        m.constraint(x, x <= 2, lb=1)
+    with pytest.raises(TypeError):
+        m.constraint(x <= 2, ub=2)
+    with pytest.raises(TypeError):
+        m.constraint(x, 0, 1)
+    with pytest.raises(TypeError):
+        m.constraint(1, ub=2)
+    with pytest.raises(TypeError):
+        m.constraint(x, lb=x)
+    with pytest.raises(TypeError):
+        m.constraint(x, ub=True)
+
+
+def test_bounds_still_require_affine_expressions_at_compilation():
+    m = Model()
+    x = m.variable("x", ub=5)
+    m.constraint(abs(x - 2), ub=1)
+    m.minimize(x)
+    with pytest.raises(TypeError):
+        m.compile()
+
+
 def test_parameter_arithmetic_and_runtime_sign_changes():
     m = Model()
     a, b, p = [m.parameter(k) for k in ("a", "b", "p")]

@@ -1,6 +1,7 @@
 # API reference
 
-This document defines the public contract of PLiRA.
+This document defines the public contract of PLiRA at this revision.
+If you installed from `latest`, use the [stable API reference](https://github.com/itesoro/plira/blob/latest/docs/api-reference.md).
 Use `import plira as pla` in Python.
 See the [Usage guide](usage-guide.md) for worked examples and the [Algorithm](algorithm.md) for the reasoning behind the [model restrictions](#supported-models).
 
@@ -114,15 +115,32 @@ For a `pla.Expression`, return a `pla.Expression`.
 Comparing an expression with a number or another expression using `<=`, `>=` or `==` creates a symbolic constraint.
 The comparison takes effect only when added to a model.
 A truth test on an expression or a comparison raises `TypeError`.
-Write a range as `m.constraint(x >= lo, x <= hi)`.
+Python evaluates chained comparisons such as `lo <= x <= hi` with a truth test.
 
-### `pla.Model.constraint(*constraints, robust=False)`
+### `pla.Model.constraint(*constraints, lb=None, ub=None, robust=False)`
 
-Append comparisons and return `None`.
-All comparisons from all calls must hold.
-An empty call raises `ValueError`.
-A non-boolean `robust` or an argument other than a comparison from this model raises `TypeError`.
-Compilation checks that the two sides are affine in the variables.
+Add constraints and return `None`. All constraints from all calls must hold.
+
+| Call | Effect |
+| --- | --- |
+| `m.constraint(x >= y, x <= y + 2)` | Require both comparisons. The endpoints may depend on a decision variable. |
+| `m.constraint(x - y, ub=5)` | Require only `x - y <= 5`. Negative differences are allowed. |
+| `m.constraint(x - y, lb=-2, ub=5)` | Require `x - y >= -2` and `x - y <= 5`. |
+| `m.constraint(x - target, y - target, lb=-5, ub=5)` | Require `abs(x - target) <= 5` and `abs(y - target) <= 5`. |
+
+With both bounds omitted or `None`, pass comparisons from this model.
+With at least one bound, pass `pla.Expression` objects from this model.
+Mixing comparisons and expressions in one call raises `TypeError`.
+Each supplied bound applies independently to every expression and includes the endpoint.
+An omitted bound or `None` imposes no limit on that side.
+The keywords `lb` and `ub` accept numbers or expressions that depend only on parameters.
+For bounds that depend on decision variables, pass separate comparisons.
+Compilation checks that each resulting comparison is affine in the variables.
+To limit `abs(expr)`, write `m.constraint(expr, lb=-limit, ub=limit)`. Applying `abs` to a decision variable inside a constraint makes it non-affine.
+
+A call without positional arguments raises `ValueError`.
+Mixing models in the expression form raises `ValueError`.
+A comparison from another model, a positional argument of the wrong kind, a decision-dependent bound or a non-boolean `robust` raises `TypeError`.
 
 By default, comparisons apply to the proposed values.
 For `robust=True` each comparison in this call must also hold when each participating variable `x[i]` becomes `a[i] * x[i]` for every independent choice of real fractions `0 <= a[i] <= 1`.
@@ -131,19 +149,19 @@ The declared lower bound of each participating variable must be a nonnegative co
 Variable bounds and objectives apply to the proposed values.
 All fractions may be zero, so a robust constraint that fails at zero makes the problem infeasible.
 
-For example, `x - y <= 1` permits `x = y = 5`.
-Under independent scaling, the case in which `y` is scaled to zero limits `x` to one.
+For example, `x = y = 5` puts `x - y` in the interval `[-1, 2]`.
+With independent scaling, setting `y` to zero limits `x` to two, and setting `x` to zero limits `y` to one.
 
 ```pycon
 >>> import plira as pla
 >>> m = pla.Model()
 >>> x, y = [m.variable(name, ub=5, integer=True) for name in "xy"]
 >>> m.minimize(-x - y)
->>> m.constraint(x - y <= 1)
+>>> m.constraint(x - y, lb=-1, ub=2)
 >>> full = m.compile()
->>> m.constraint(x - y <= 1, robust=True)
+>>> m.constraint(x - y, lb=-1, ub=2, robust=True)
 >>> full.solve()[x, y], m.compile().solve()[x, y]
-((5, 5), (1, 5))
+((5, 5), (2, 1))
 ```
 
 ### `pla.Model.minimize(objective, *priorities)`
@@ -388,7 +406,7 @@ PLiRA cannot recover the operands of an already rounded Python expression.
 
 Continuous constraints use float64 arithmetic. Rounding can affect feasibility near a boundary, especially when terms nearly cancel.
 For example, `x + y == z` can be infeasible when the variables are fixed at 0.1, 0.2 and 0.3.
-If your application allows a deviation `eps`, specify it in model units with `m.constraint(x + y >= z - eps, x + y <= z + eps)`.
+If your application allows a deviation `eps`, specify it in model units with `m.constraint(x + y - z, lb=-eps, ub=eps)`.
 Choose `eps` from your application requirements. Internal rounding checks may vary with the formulation.
 See [Continuous tolerances](usage-guide.md#continuous-tolerances) for an example.
 

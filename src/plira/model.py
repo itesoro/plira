@@ -25,7 +25,10 @@ class Constraint:
     equality: bool = False
 
     def __bool__(self) -> NoReturn:
-        raise TypeError("pass separate inequalities to constraint(), not chained comparisons")
+        raise TypeError(
+            "symbolic comparisons have no truth value. Pass separate comparisons "
+            "to constraint() or use lb and ub for scalar bounds"
+        )
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -99,7 +102,7 @@ class Expression:
 
     def __truediv__(self, other: Number | Expression) -> Expression:
         m = self.model
-        ref = m._parameter_id(other)
+        ref = m._parameter_expr(other).ref
         if ref == 0:
             raise ZeroDivisionError("division by zero in model")
         if self.kind == "scalar":
@@ -209,11 +212,11 @@ class Model:
     def _scalar(self, ref: int) -> Expression:
         return Expression(self, "scalar", ref)
 
-    def _parameter_id(self, value: Number | Expression) -> int:
+    def _parameter_expr(self, value: Number | Expression) -> Expression:
         x = self._expr(value)
         if x.kind != "scalar":
             raise TypeError("expected a parameter expression or constant")
-        return x.ref
+        return x
 
     def _register(self, name: str, sequence: list[str]) -> int:
         if not isinstance(name, str):
@@ -318,37 +321,69 @@ class Model:
             step = number(step)
             if step <= 0.0:
                 raise ValueError("step must be positive")
-        bounds = self._parameter_id(lb), self._parameter_id(ub)
+        bounds = self._parameter_expr(lb).ref, self._parameter_expr(ub).ref
         i = self._register(name, self._variables)
         self._bounds.append(bounds)
         self._steps.append(step)
         return Expression(self, "variable", i)
 
-    def constraint(self, *constraints: Constraint, robust: bool = False) -> None:
+    @overload
+    def constraint(
+        self, *constraints: Constraint, lb: None = None, ub: None = None, robust: bool = False
+    ) -> None: ...
+    @overload
+    def constraint(
+        self,
+        *expressions: Expression,
+        lb: Number | Expression,
+        ub: Number | Expression | None = None,
+        robust: bool = False,
+    ) -> None: ...
+    @overload
+    def constraint(
+        self,
+        *expressions: Expression,
+        lb: None = None,
+        ub: Number | Expression,
+        robust: bool = False,
+    ) -> None: ...
+    def constraint(
+        self,
+        *constraints: Constraint | Expression,
+        lb: Number | Expression | None = None,
+        ub: Number | Expression | None = None,
+        robust: bool = False,
+    ) -> None:
         """
         Add one or more hard constraints. All of them must hold.
 
         Parameters
         ----------
-        *constraints : Constraint
-            Compare affine expressions with `<=`, `>=` or `==`. Write a
-            range as `m.constraint(x >= lo, x <= hi)`. Use separate comparisons
-            because Python evaluates chained comparisons as truth values.
+        *constraints : Constraint or Expression
+            Pass comparisons such as `m.constraint(x >= lo, y <= hi)`.
+            With either bound, pass affine expressions instead.
+            For example, `m.constraint(x, y, lb=lo, ub=hi)` bounds
+            each of `x` and `y` independently.
+        lb, ub : real scalar or Expression, optional
+            Inclusive lower and upper bounds. Each may depend on parameters
+            only. A missing bound or `None` leaves that side unrestricted.
         robust : bool, optional
             By default, check each comparison at the proposed solution.
             If true, it must also hold after replacing every participating
             variable `x[i]` by `a[i] * x[i]` for every independent choice of
             `0 <= a[i] <= 1`. Repeated uses of the same variable share one
-            factor. Each participating lower bound must be a nonnegative
-            constant by compile time.
+            factor. The declared lower bound of each participating
+            variable must be a nonnegative constant by compile time.
 
         Raises
         ------
         ValueError
-            No comparisons were given.
+            No positional arguments, a nonfinite bound or an expression
+            from another model.
         TypeError
-            An argument is not a comparison from this model, or `robust`
-            is not a boolean.
+            A comparison from another model, a positional argument of
+            the wrong kind, a nonnumeric or decision-dependent bound,
+            or a non-boolean `robust`.
 
         Notes
         -----
@@ -361,27 +396,41 @@ class Model:
 
         Examples
         --------
-        Scaling `y` to zero while keeping `x` unchanged limits `x` to 2.
+        Either variable may scale to zero, so the robust range limits
+        `x` to 2 and `y` to 1.
 
         >>> import plira as pla
         >>> m = pla.Model()
         >>> x = m.variable("x", ub=6, integer=True)
         >>> y = m.variable("y", ub=6, integer=True)
-        >>> m.constraint(x - y <= 2)
+        >>> m.constraint(x - y, lb=-1, ub=2)
         >>> m.minimize(-x - y)
         >>> full = m.compile()
-        >>> m.constraint(x - y <= 2, robust=True)
+        >>> m.constraint(x - y, lb=-1, ub=2, robust=True)
         >>> full.solve()[x, y], m.compile().solve()[x, y]
-        ((6, 6), (2, 6))
+        ((6, 6), (2, 1))
         """
         if not isinstance(robust, bool):
             raise TypeError("robust must be bool")
         if not constraints:
             raise ValueError("supply at least one constraint")
-        for constraint in constraints:
-            if not isinstance(constraint, Constraint) or constraint.left.model is not self:
-                raise TypeError("expected comparisons (<=, >=, ==) from this model")
-        self._constraints.extend((row, robust) for row in constraints)
+        rows: list[Constraint] = []
+        if lb is None and ub is None:
+            for constraint in constraints:
+                if not isinstance(constraint, Constraint) or constraint.left.model is not self:
+                    raise TypeError("expected comparisons (<=, >=, ==) from this model")
+                rows.append(constraint)
+        else:
+            lower = self._parameter_expr(lb) if lb is not None else None
+            upper = self._parameter_expr(ub) if ub is not None else None
+            for expr in constraints:
+                if not isinstance(expr, Expression):
+                    raise TypeError("pass expressions when using lb or ub")
+                if lower is not None:
+                    rows.append(expr >= lower)
+                if upper is not None:
+                    rows.append(expr <= upper)
+        self._constraints.extend((row, robust) for row in rows)
 
     def minimize(self, objective: Number | Expression, *priorities: Number | Expression) -> None:
         """

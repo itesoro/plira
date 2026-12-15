@@ -1,6 +1,6 @@
 # Usage guide
 
-Each example runs independently after [installing PLiRA](../README.md#install).
+Each example runs independently. Use the same revision of PLiRA as this guide (`python -m pip install .` from the repository root).
 The [API reference](api-reference.md) lists the supported expressions, constraints and exceptions.
 Two complete scripts show how to [split stock using demand forecasts](../examples/inventory.py) and [schedule lab time in 15-minute increments](../examples/lab_time.py).
 
@@ -47,7 +47,7 @@ x = m.variable("x", ub=0.60)
 y = m.variable("y", ub=1)
 target = 1.0
 eps = 0.001
-m.constraint(x + y >= target - eps, x + y <= target + eps)
+m.constraint(x + y, lb=target-eps, ub=target+eps)
 m.minimize(2*x + 3*y)
 
 solution = m.compile().solve()

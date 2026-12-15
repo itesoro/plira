@@ -30,6 +30,27 @@ def test_typed_model() -> None:
     assert other.solve(budget=0.012)[y] == 0.01
 
 
+def test_comparisons_accept_explicit_none_bounds() -> None:
+    m = pla.Model()
+    x = m.variable("x", ub=10)
+    m.constraint(x >= 2, x <= 5, lb=None, ub=None)
+    m.minimize(-x)
+    assert m.compile().solve()[x] == 5
+
+
+def test_constraint_overloads() -> None:
+    m = pla.Model()
+    cap = m.parameter("cap")
+    x, y = [m.variable(name, ub=10) for name in "xy"]
+    m.constraint(x, y, lb=np.float64(1.5))
+    m.constraint(x + y, ub=cap)
+    m.constraint(x - y, lb=-2, ub=3, robust=True)
+    m.minimize(-x, -y)
+    solver = m.compile()
+    assert solver.solve(cap=4)[x, y] == (2.5, 1.5)
+    assert solver.solve(cap=8)[x, y] == (3, 2)
+
+
 def test_relu_overloads() -> None:
     m = pla.Model()
     x = m.variable("x", ub=np.int64(2))
