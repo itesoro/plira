@@ -2,41 +2,57 @@
 
 ## Comparison with CVXPY
 
-How much time does it take to allocate one more product after building the model?
-The [comparison](../benchmarks/compare.py) splits a warehouse's stock of one product among four stores.
-Each product has its own stock and demand forecasts. No constraints link different products.
+The [comparison](../benchmarks/compare.py) measures one Python call to update the parameters, solve and read all variables.
+Both libraries reuse their models. Input dictionaries and vectors are prepared before timing.
+CVXPY uses a single vector parameter with `enforce_dpp=True` and `warm_start=True`.
+The ratios below compare the Python interfaces on these models. They exclude startup and depend on the hardware, inputs and solver.
 
-Each store has two equally likely demand levels.
-The profit per sale is 6, 4, 5 or 3.5, depending on the store.
-Each unit up to the low forecast earns the full margin. Each additional unit up to the high forecast earns half the margin on average.
-All eight marginal profits are distinct, so the optimal split is unique.
-Both libraries solve the [same model](../examples/inventory.py) with the same inputs.
-The script checks every allocation against an independent ranking of the eight profit levels before timing.
+Each model maximizes profit on `n` bounded quantities subject to one limit on their sum.
 
-| Domain | PLiRA | CVXPY |
-| --- | ---: | ---: |
-| Whole units | 18.4 µs | 5.96 ms with HiGHS |
-| Continuous quantities | 17.9 µs | 1.20 ms with Clarabel |
+- **Linear.** Each quantity ranges from 0 to 15 and has a fixed profit per unit. Only the sum limit varies.
+- **Two linear pieces per variable.** The profit per extra unit halves above a threshold. The sum limit, each threshold and each upper bound vary, giving `2*n + 1` parameters. This is the [inventory example](../examples/inventory.py) with two equally likely demand levels per store.
 
-These are median times per call from Python, including updating the inputs, solving and reading all four quantities.
-We prepared the input dictionaries and vectors outside the timed loops.
-CVXPY reused one [parameterized problem](https://www.cvxpy.org/tutorial/dpp/index.html) per domain with `enforce_dpp=True` and `warm_start=True`.
-PLiRA reused one compiled model per domain.
-The comparison covers these Python interfaces and this workload. Direct solver calls, other models and other hardware can give different results.
+The two families differ in both cost structure and number of parameters. Their timing difference combines both effects.
+All limits and breakpoints are integers. The continuous optima happen to be integral, so these results cover models where requiring whole units leaves the optimum unchanged.
+Each tier has a distinct marginal profit. Before measuring warm calls, the script checks every input against an independent ranking of the tiers. It verifies the allocation, feasibility and profit.
+
+### Continuous variables
+
+| Variables | Cost per variable | Parameters | PLiRA | CVXPY + Clarabel | Speedup |
+| ---: | --- | ---: | ---: | ---: | ---: |
+| 4 | Linear | 1 | 13.42 µs | 1.385 ms | 103.3× |
+| 4 | Two pieces | 9 | 28.24 µs | 1.478 ms | 52.3× |
+| 32 | Linear | 1 | 24.80 µs | 1.556 ms | 62.8× |
+| 32 | Two pieces | 65 | 106.20 µs | 1.855 ms | 17.5× |
+| 256 | Linear | 1 | 95.83 µs | 3.111 ms | 32.5× |
+| 256 | Two pieces | 513 | 816.04 µs | 5.111 ms | 6.3× |
+
+### Integer variables
+
+| Variables | Cost per variable | Parameters | PLiRA | CVXPY + HiGHS | Speedup |
+| ---: | --- | ---: | ---: | ---: | ---: |
+| 4 | Linear | 1 | 14.22 µs | 1.713 ms | 120.5× |
+| 4 | Two pieces | 9 | 25.43 µs | 6.764 ms | 266.0× |
+| 32 | Linear | 1 | 26.72 µs | 1.849 ms | 69.2× |
+| 32 | Two pieces | 65 | 112.19 µs | 5.477 ms | 48.8× |
+| 256 | Linear | 1 | 84.89 µs | 2.602 ms | 30.6× |
+| 256 | Two pieces | 513 | 844.08 µs | 13.011 ms | 15.4× |
 
 ### Startup cost
 
-| Build the integer model and solve once in a new process | Median time |
-| --- | ---: |
-| PLiRA with an empty Numba cache | 15.21 s |
-| PLiRA with a populated Numba cache | 506 ms |
-| CVXPY with HiGHS | 24.8 ms |
+The first comparison builds the integer model with four variables and nine parameters, then solves it once.
+Each run starts a new Python process. Both libraries and the inputs are ready before timing starts. Each library builds its first model from scratch, PLiRA first and CVXPY second.
+The first PLiRA call compiles or loads the Numba kernel. Later models in the process reuse it.
 
-Imports are excluded. The first PLiRA call compiles or loads the Numba kernel.
-The script runs the integer model first, so the continuous model reuses that kernel.
-The integer model saves about 5.94 ms per additional call on this machine.
-Dividing the extra startup time by that saving gives a rough break-even estimate of 2,600 calls with an empty cache or 82 with a populated cache.
-Measure your own loop if startup time matters.
+| Build and solve once | Median |
+| --- | ---: |
+| PLiRA with an empty Numba cache | 18.00 s |
+| PLiRA with a populated Numba cache | 616 ms |
+| CVXPY with HiGHS | 27.4 ms |
+
+On this model, PLiRA saved about 6.74 ms per additional call.
+Dividing the startup difference by this saving puts the break-even point at roughly 2,700 calls with an empty cache or 88 with a populated cache.
+Use the startup cost and per-call savings for your own workload to estimate the benefit of switching.
 
 ### Reproduce the comparison
 
@@ -52,16 +68,16 @@ python benchmarks/compare.py
 python benchmarks/compare.py
 ```
 
-Each run reports the median of 12 batch means for 256 products per batch.
-The four models rotate through all four timing positions equally often.
-We ran the pair of commands three times with a fresh cache directory for each pair, pinning each process to one logical CPU with `taskset` on Linux.
-The table reports the median of the six runs for each model.
-The speedups in the [README](../README.md#performance) use the unrounded medians (5,956.77 / 18.385 and 1,203.52 / 17.91, in microseconds).
-PLiRA's integer times ranged from 16.7 to 23.2 µs and CVXPY with HiGHS ranged from 5.75 to 6.16 ms.
+For each model, the script replays the same batch of 64 seeded input rows 12 times.
+The four combinations of library and variable type rotate through all four timing positions equally often.
+Each run reports the median of the 12 batch means in microseconds per call.
+We ran the pair of commands three times with a fresh cache directory per pair and pinned each process to one logical CPU with `taskset` on Linux.
+The [README](../README.md#performance) and tables above use the median of six runs per model for warm timings. Speedups divide CVXPY time by PLiRA time before rounding.
+Startup medians use all six runs for CVXPY and three runs per cache state for PLiRA.
 
 ## Changing inputs
 
-Run `python benchmarks/python_loop.py` for a breakdown of the Python overhead in the [four-store integer model](../benchmarks/python_loop.py).
+Run `python benchmarks/python_loop.py` for a breakdown of the Python overhead in the [integer model with four variables and nine parameters](../benchmarks/python_loop.py).
 
 | Work included per iteration | Median time |
 | --- | ---: |
@@ -69,7 +85,7 @@ Run `python benchmarks/python_loop.py` for a breakdown of the Python overhead in
 | `ready` also reads the four shipments with `solution[shipments]` | 17.67–20.08 µs |
 | `with_dict` also builds the dictionary from Python numbers | 17.57–19.83 µs |
 
-Each range spans three runs. Each run takes the median of 13 batch means with 8,192 calls per batch.
+These independent timings come from three runs of the Python loop benchmark. Each run takes the median of 13 batch means with 8,192 calls per batch.
 In a separate measurement of 32,768 individual `ready` calls per run, the 95th percentile was 32–34 µs and the 99th percentile was 35–48 µs.
 
 ## Scaling

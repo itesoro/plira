@@ -12,13 +12,15 @@ COUNT = 8192
 REPEATS = 13
 
 
-def inputs(count):
-    """Vary the available stock and both sales forecasts for every product."""
+def inputs(count, n, *, linear=False):
+    """Vary stock and, for two-tier costs, both forecasts per store."""
     rng = np.random.default_rng(3783)
-    stock = rng.integers(0, 61, count)
+    stock = rng.integers(0, 15*n + 1, count)
     keys = ["stock"]
+    if linear:
+        return keys, stock[:, None].tolist()
     columns = [stock]
-    for i in range(len(MARGINS)):
+    for i in range(n):
         low = rng.integers(0, 11, count)
         high = low + rng.integers(1, 16, count)
         keys.extend([f"low_{i}", f"high_{i}"])
@@ -31,7 +33,7 @@ def main():
 
     model, shipments = build(MARGINS)
     solver = model.compile()
-    keys, rows = inputs(COUNT)
+    keys, rows = inputs(COUNT, len(MARGINS))
     named = [dict(zip(keys, row, strict=True)) for row in rows]
 
     # Warm up and verify the shipments outside the timed loops.
