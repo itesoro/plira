@@ -7,34 +7,39 @@ from time import perf_counter_ns
 
 import numpy as np
 
-SERVERS = 4
+MARGINS = (6, 4, 5, 3.5)
 COUNT = 8192
 REPEATS = 13
 
 
-def inputs():
-    """Vary the number of queued jobs and the free slots on each server."""
+def inputs(count):
+    """Vary the available stock and both sales forecasts for every product."""
     rng = np.random.default_rng(3783)
-    queued = rng.integers(0, 10 * SERVERS + 1, COUNT)
-    slots = rng.integers(0, 16, (COUNT, SERVERS))
-    keys = ("queued", *(f"slots_{i}" for i in range(SERVERS)))
-    return keys, np.column_stack((queued, slots)).tolist()
+    stock = rng.integers(0, 61, count)
+    keys = ["stock"]
+    columns = [stock]
+    for i in range(len(MARGINS)):
+        low = rng.integers(0, 11, count)
+        high = low + rng.integers(1, 16, count)
+        keys.extend([f"low_{i}", f"high_{i}"])
+        columns.extend([low, high])
+    return keys, np.column_stack(columns).tolist()
 
 
 def main():
-    from examples.servers import build
+    from examples.inventory import build
 
-    model, jobs = build(SERVERS)
+    model, shipments = build(MARGINS)
     solver = model.compile()
-    keys, rows = inputs()
+    keys, rows = inputs(COUNT)
     named = [dict(zip(keys, row, strict=True)) for row in rows]
 
-    # Warm up and verify the schedules outside the timed loops.
+    # Warm up and verify the shipments outside the timed loops.
     for row, params in zip(rows, named, strict=True):
-        queued, *slots = row
-        counts = solver.solve(**params)[jobs]
-        assert sum(counts) == min(queued, sum(slots))
-        assert all(0 <= n <= cap for n, cap in zip(counts, slots, strict=True))
+        stock, high = row[0], row[2::2]
+        counts = solver.solve(**params)[shipments]
+        assert sum(counts) == min(stock, sum(high))
+        assert all(0 <= n <= cap for n, cap in zip(counts, high, strict=True))
 
     def solve_only():
         for params in named:
@@ -42,12 +47,12 @@ def main():
 
     def ready():
         for params in named:
-            solver.solve(**params)[jobs]
+            solver.solve(**params)[shipments]
 
     def with_dict():
         for row in rows:
             params = dict(zip(keys, row, strict=True))
-            solver.solve(**params)[jobs]
+            solver.solve(**params)[shipments]
 
     print(f"{REPEATS} warm batches of {COUNT} Python calls with changing inputs")
     runs = (solve_only, ready, with_dict)
@@ -66,7 +71,7 @@ def main():
     for _ in range(4):
         for params in named:
             start = perf_counter_ns()
-            solver.solve(**params)[jobs]
+            solver.solve(**params)[shipments]
             durations.append(perf_counter_ns() - start)
     p50, p95, p99 = np.percentile(durations, [50, 95, 99]) / 1000
     print(f"ready      p50 {p50:.2f} us, p95 {p95:.2f} us, p99 {p99:.2f} us")

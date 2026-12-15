@@ -1,84 +1,107 @@
 # PLiRA
 
 [![CI](https://img.shields.io/github/actions/workflow/status/itesoro/plira/tests.yml?branch=master&event=push&label=CI)](https://github.com/itesoro/plira/actions/workflows/tests.yml)
-[![Version on master](https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2Fitesoro%2Fplira%2Fmaster%2Fpyproject.toml&query=%24.project.version&label=master&color=blue)](https://github.com/itesoro/plira/blob/master/pyproject.toml)
+[![Latest release](https://img.shields.io/github/v/release/itesoro/plira)](https://github.com/itesoro/plira/releases/latest)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-blue)](https://github.com/itesoro/plira/blob/master/pyproject.toml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/itesoro/plira/blob/master/LICENSE)
 
-Allocate a limited resource across competing requests in Python.
-PLiRA minimizes convex piecewise-linear costs on continuous or discrete quantities.
-Compile a model once, then solve it again as demand and capacity change.
+**PLiRA is a Python solver for dividing a limited supply at minimum cost or maximum profit.**
+Try it if you solve the same model thousands of times with changing inputs, such as distributing each product in a catalog across stores.
 
-> We share PLiRA as is and have no plans for ongoing maintenance.
-> We do not provide user support or accept [external pull requests](https://github.com/itesoro/plira/blob/master/.github/CONTRIBUTING.md).
+## Why use PLiRA if you already use CVXPY?
 
-[Quick start](https://github.com/itesoro/plira#quick-start) · [Examples](https://github.com/itesoro/plira#examples) · [API](https://github.com/itesoro/plira/blob/master/API.md) · [Benchmarks](https://github.com/itesoro/plira/blob/master/benchmarks/README.md)
+PLiRA specializes in problems with **one shared total** and a cost or profit curve for each decision.
+For one product, the total is the warehouse stock. PLiRA can rank groups of units by expected profit and allocate each group in one step.
+
+We varied stock and demand forecasts across four stores. Each Python call returned all four shipments.
+Both libraries reused their models. CVXPY used parameters with `warm_start=True`.
+
+| After warm-up | PLiRA | CVXPY | Speedup on this model |
+| --- | ---: | ---: | ---: |
+| Whole units | **18.4 µs** | 5.96 ms with HiGHS | 324× |
+| Continuous quantities | **17.9 µs** | 1.20 ms with Clarabel | 67× |
+
+**For a handful of solves, stick with CVXPY.** Building the integer model and solving it once took 25 ms with CVXPY and HiGHS.
+PLiRA took 15.2 s with an empty Numba cache or 0.51 s with a populated cache.
+The estimated break-even point from a cold start was about [2,600 calls on this workload](https://github.com/itesoro/plira/blob/master/benchmarks/README.md#startup-cost).
+
+**Keep a general solver for overlapping limits.** PLiRA can allocate each product separately.
+If all products for a store must also fit in one truck, its capacity limit overlaps the individual stock limits.
+
+[Check your model](https://github.com/itesoro/plira#which-models-work) · [Run the benchmark](https://github.com/itesoro/plira/blob/master/benchmarks/README.md#comparison-with-cvxpy) · [Read the API](https://github.com/itesoro/plira/blob/master/API.md)
 
 ## Quick start
 
-Add PLiRA to a [uv](https://docs.astral.sh/uv/) project with Python 3.10 or later.
-This URL pins the source to a specific GitHub commit.
+Install the [v0.4.0 wheel](https://github.com/itesoro/plira/releases/tag/v0.4.0) with Python 3.10 or later.
 
 ```sh
-uv add --raw 'plira @ https://github.com/itesoro/plira/archive/62df4ed32f3c84a24f437b3c4d8af7b8d47f300d38c3b9edd9cbd7a6ffc57b38.zip'
+uv add --raw 'plira @ https://github.com/itesoro/plira/releases/download/v0.4.0/plira-0.4.0-py3-none-any.whl'
 ```
 
-Commit `uv.lock` and use `uv sync --locked` to reproduce the installation.
-For a [published release](https://github.com/itesoro/plira/releases), use the wheel URL from its assets in place of the ZIP URL.
-
 <details>
-<summary>Using <code>setup.cfg</code></summary>
+<summary>Using <code>pip</code> or <code>setup.cfg</code></summary>
+
+```sh
+python -m pip install 'https://github.com/itesoro/plira/releases/download/v0.4.0/plira-0.4.0-py3-none-any.whl'
+```
 
 ```ini
 [options]
 install_requires =
-    plira @ https://github.com/itesoro/plira/archive/62df4ed32f3c84a24f437b3c4d8af7b8d47f300d38c3b9edd9cbd7a6ffc57b38.zip
+    plira @ https://github.com/itesoro/plira/releases/download/v0.4.0/plira-0.4.0-py3-none-any.whl
 ```
 
 </details>
 
-Two classes share a lab for four hours.
-The first class requests 1.5 hours and has priority.
-The second can use any remaining time.
-Bookings start and end on quarter hours.
+### Where should the next unit go?
+
+A warehouse has eight units of a product left. Each store has two equally likely levels of demand.
+Unsold units earn nothing.
+
+| Store | Profit per sale | Low demand | High demand |
+| --- | ---: | ---: | ---: |
+| A | $6 | 3 | 9 |
+| B | $4 | 5 | 8 |
+
+A earns $6 on each of its first three units. Its fourth unit sells only half the time, so it earns $3 on average.
+B can sell five units for a guaranteed $4 each. The best split is **3 to A and 5 to B**.
 
 ```python
 import plira as pla
 
 m = pla.Model()
-hours = m.parameter("hours")
-request = m.parameter("request")
-first = m.variable("first", ub=request, step=0.25)
-second = m.variable("second", ub=hours, step=0.25)
-m.constraint(first + second <= hours)
-m.minimize(-first, -second)
+stock = m.parameter("stock")
+a = m.variable("a", ub=9, integer=True)
+b = m.variable("b", ub=8, integer=True)
+m.constraint(a + b <= stock)
+
+# Each unit above the low forecast has a 50% chance of going unsold.
+sales_a = a - 0.5 * pla.relu(a - 3)
+sales_b = b - 0.5 * pla.relu(b - 5)
+profit = 6 * sales_a + 4 * sales_b
+m.minimize(-profit)
 
 solver = m.compile()
-today = solver.solve(hours=4, request=1.5)
-print(today[first, second])  # (1.5, 2.5)
-
-tomorrow = solver.solve(hours=2, request=1.1)
-print(tomorrow[first, second])  # (1.0, 1.0)
+print(solver.solve(stock=8)[a, b, profit])   # (3, 5, 38.0)
+print(solver.solve(stock=10)[a, b, profit])  # (5, 5, 44.0)
 ```
 
-PLiRA minimizes the objectives from left to right.
-Minimizing `-first` gives the first class as much time as its request allows.
-Tomorrow, 1.25 hours would exceed the request, so the first class gets one hour.
-The second objective assigns the remaining hour.
-
-Earlier solutions keep their values, so `today[first + second]` still gives `4.0`.
-
-## Examples
-
-- [Book lab time](https://github.com/itesoro/plira/blob/master/examples/compiled.py) for several days with one solver.
-- [Schedule jobs on servers](https://github.com/itesoro/plira/blob/master/examples/servers.py) by maximizing throughput first and minimizing energy use second.
-- [Model uncertain quantities](https://github.com/itesoro/plira/blob/master/docs/usage.md#uncertain-quantities) with constraints that hold even if only part of each allocation is used.
+Both extra units go to A. They have the same chance of selling at either store and A earns more per sale. The [full example](https://github.com/itesoro/plira/blob/master/examples/inventory.py) lets you change the forecasts for every product without recompiling.
 
 ## Which models work?
 
-PLiRA supports linear costs and penalties such as `abs(x - 3)` and `pla.relu(x - 3)`.
-Penalties involving several variables must use the same signed sum across all objectives.
-You can also impose hard limits on disjoint parts of that sum.
+Variables can be continuous, integer or restricted to a fixed step such as `0.25`.
+PLiRA supports linear costs and convex piecewise-linear penalties such as `abs(x - 3)` and `pla.relu(x - 3)`.
+Several variables can share a signed total such as `x + y - z`.
+You can put hard limits on disjoint groups within that total.
+All penalties involving several variables must use the same total, up to scale and offset.
+Quadratic costs such as `x**2` are outside the supported class.
+
+`m.compile()` raises `pla.UnsupportedModel` for unsupported combinations of sums, group limits and grid steps.
+There is no fallback to another optimizer.
+
+<details>
+<summary>Compare six pairs of supported and rejected models</summary>
 
 Read each row independently. Variables range from 0 to 10 and are continuous unless specified.
 Use `m.minimize(0)` in rows that specify only constraints.
@@ -95,17 +118,18 @@ Use `m.minimize(0)` in rows that specify only constraints.
 A shared sum requires equal coefficient magnitudes after accounting for the grid steps.
 For `x + 2*y`, a step of 0.5 in `x` changes the sum by the same amount as a step of 0.25 in `y`.
 
-The rejected models raise `pla.UnsupportedModel` before solving.
-See the [full rules](https://github.com/itesoro/plira/blob/master/API.md#supported-models) and [how to compile variants](https://github.com/itesoro/plira/blob/master/docs/usage.md#compile-variants).
+</details>
 
-## Performance
-
-On one Intel Xeon Platinum 8375C CPU core, scheduling jobs on four servers took **16–19 µs per call** from Python, including reading all four results.
-The queue length and server capacities varied between calls.
-The [benchmark](https://github.com/itesoro/plira/blob/master/benchmarks/README.md) includes the code, timings at larger sizes and the cost of building the input dictionary.
-The first call also pays for Numba compilation, so measure cold starts separately if you solve only once.
-
-After warm-up, a solve takes `O(p + N log N)` time for `p` input values and scalar operations and `N` entries in the compiled model.
+For a compiled model, the worst-case solve time is [`O(p + N log N)`](https://github.com/itesoro/plira/blob/master/ALGORITHM.md#cost-of-one-solve) for `p` inputs and scalar operations and `N` entries in the compiled model.
 The number of possible grid values does not affect that bound.
 
-[Usage guide](https://github.com/itesoro/plira/blob/master/docs/usage.md) · [Public contract](https://github.com/itesoro/plira/blob/master/API.md) · [Algorithm](https://github.com/itesoro/plira/blob/master/ALGORITHM.md) · [Development](https://github.com/itesoro/plira/blob/master/docs/development.md)
+- [Check the exact modeling rules](https://github.com/itesoro/plira/blob/master/API.md#supported-models) or [compile separate variants](https://github.com/itesoro/plira/blob/master/docs/usage.md#compile-variants).
+- [Honor existing orders before maximizing profit](https://github.com/itesoro/plira/blob/master/docs/usage.md#priorities-and-costs) with multiple objectives in priority order.
+- [Keep a limit valid under partial use](https://github.com/itesoro/plira/blob/master/docs/usage.md#uncertain-quantities) with `robust=True`.
+
+## Project status
+
+We share PLiRA as is and have no plans for ongoing maintenance.
+We do not provide user support or accept [external pull requests](https://github.com/itesoro/plira/blob/master/.github/CONTRIBUTING.md).
+
+[Public API](https://github.com/itesoro/plira/blob/master/API.md) · [Examples](https://github.com/itesoro/plira/blob/master/docs/usage.md) · [Benchmarks](https://github.com/itesoro/plira/blob/master/benchmarks/README.md) · [Development](https://github.com/itesoro/plira/blob/master/docs/development.md)

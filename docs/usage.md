@@ -4,41 +4,31 @@ Each example runs independently after installing PLiRA.
 
 ## Priorities and costs
 
-Eight jobs are waiting for three servers.
-A job uses one slot.
-The servers have four, six and six free slots and use one, two and three energy units per job respectively.
-Each job beyond the first three on a server costs four extra energy units for cooling.
-
-Run as many jobs as possible, then minimize the energy needed for those jobs.
+A warehouse supplies two stores. Store B has five prepaid orders.
+Fill as many of those orders as possible before considering profit on the remaining stock.
+A sale earns $6 at A and $4 at B. Each store can take at most nine units.
 
 ```python
 import plira as pla
 
 m = pla.Model()
-queued = m.parameter("queued")
-a = m.variable("a", ub=m.parameter("slots_a"), integer=True)
-b = m.variable("b", ub=6, integer=True)
-c = m.variable("c", ub=6, integer=True)
-total = a + b + c
-cooling = 4 * sum(pla.relu(count - 3) for count in (a, b, c))
-energy = a + 2 * b + 3 * c + cooling
-m.constraint(total <= queued)
-m.minimize(-total, energy)
+stock = m.parameter("stock")
+a = m.variable("a", ub=9, integer=True)
+b = m.variable("b", ub=9, integer=True)
+m.constraint(a + b <= stock)
+unfilled = pla.relu(5 - b)
+profit = 6 * a + 4 * b
+m.minimize(unfilled, -profit)
 
 solver = m.compile()
-normal = solver.solve(queued=8, slots_a=4)
-print(normal[a, b, c, energy])  # (3, 3, 2, 15.0)
-
-offline = solver.solve(queued=8, slots_a=0)
-print(offline[a, b, c, energy])  # (0, 5, 3, 27.0)
+print(solver.solve(stock=8)[a, b])  # (3, 5)
+print(solver.solve(stock=3)[a, b])  # (0, 3)
 ```
 
-The fourth job on A would cost five units.
-The first three on C cost only three each.
-With A offline, the first six jobs use three slots each on B and C.
-Each additional job costs six on B and seven on C, so both go to B.
-
-The [complete example](../examples/servers.py) accepts any number of servers.
+With eight units, five go to B and the other three go to A for the higher profit.
+With only three units, all three go to B.
+Each objective breaks ties among the best solutions to the preceding objectives.
+No increase in profit can justify leaving another prepaid order unfilled.
 
 ## Uncertain quantities
 

@@ -142,5 +142,5 @@ Each solution retains its own parameter and variable values.
 
 These bounds cover one warmed-up solve.
 Preparing all variants and checking expanded expressions in Python have separate costs.
-The [server example](examples/servers.py) has one capacity per server and one queue length.
-A model with a separate input for every pair of servers would already take quadratic time to read those inputs.
+The [inventory example](examples/inventory.py) takes two forecasts per store and one stock level.
+A model with a separate input for every pair of stores would already take quadratic time to read those inputs.

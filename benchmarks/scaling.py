@@ -27,17 +27,6 @@ def make_allocation(n, integer):
     return m, tuple(xs), {"cap": 3 * n}, (3,) * n
 
 
-def make_schedule(n):
-    from examples.servers import build
-
-    model, jobs = build(n)
-    # No server needs more than three jobs. The cheapest n * 2 slots are
-    # precisely the first three slots on successive servers up to the total.
-    params = {"queued": 2 * n, **{f"slots_{i}": 3 for i in range(n)}}
-    expected = tuple(min(3, max(0, 2 * n - 3 * i)) for i in range(n))
-    return model, jobs, params, expected
-
-
 def make_priorities(n):
     m = pla.Model()
     xs = [m.variable(f"x{i}", ub=4, integer=True) for i in range(n)]
@@ -91,8 +80,6 @@ def main():
     print(f"{options.repeats} warm batches per model. Median time per solve.")
     print("Python loop including reading every variable in model units.")
     print("case                  vars compile_ms    solve_us ns_per_var")
-    for n in (3, 4, 8, 32):
-        measure("server scheduling", make_schedule(n), options.repeats)
     for n in options.sizes:
         for integer in (True, False):
             gc.collect()

@@ -68,3 +68,62 @@ jobs:
       - name: Check types
         if: matrix.python == '3.14'
         run: python -m mypy --strict src/plira tests/test_typing.py
+
+  release:
+    name: Publish PLiRA 0.4.0
+    needs: test
+    if: >-
+      github.repository == 'itesoro/plira' &&
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/master' &&
+      github.event.head_commit.message == 'Release PLiRA 0.4.0'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: distributions
+          path: dist
+      - name: Publish the tested wheel and source distribution
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          tag=v0.4.0
+          wheel=plira-0.4.0-py3-none-any.whl
+          source=plira-0.4.0.tar.gz
+          test "$(gh api "$repo/commits/master" --jq .sha)" = "$GITHUB_SHA"
+          test "$(gh api "$repo/git/matching-refs/tags/$tag" --jq 'length')" = 0
+          cd dist
+          sha256sum "$wheel" "$source"
+          cat > notes.md <<'NOTES'
+          PLiRA 0.4.0 solves repeated allocation problems with a shared total, bounded quantities and convex piecewise-linear costs.
+          Use continuous quantities, whole units or fixed steps. Set multiple objectives in priority order.
+
+          ## Install on Python 3.10 or later
+
+          ```sh
+          uv add --raw 'plira @ https://github.com/itesoro/plira/releases/download/v0.4.0/plira-0.4.0-py3-none-any.whl'
+          ```
+
+          [Inventory example](https://github.com/itesoro/plira/blob/v0.4.0/examples/inventory.py) · [Supported models](https://github.com/itesoro/plira/blob/v0.4.0/API.md#supported-models) · [Benchmark against CVXPY](https://github.com/itesoro/plira/blob/v0.4.0/benchmarks/README.md#comparison-with-cvxpy)
+          NOTES
+          gh release create "$tag" "$wheel" "$source" --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --title "PLiRA 0.4.0" --notes-file notes.md --draft
+          id=$(gh api "$repo/releases" --jq '.[] | select(.tag_name == "v0.4.0" and .draft) | .id')
+          [[ "$id" =~ ^[0-9]+$ ]]
+          draft=$(gh api "$repo/releases/$id")
+          jq -e --arg sha "$GITHUB_SHA" --arg tag "$tag" \
+            '.draft and .target_commitish == $sha and .tag_name == $tag and (.assets | length == 2)' \
+            <<< "$draft"
+          for file in "$wheel" "$source"; do
+            digest="sha256:$(sha256sum "$file" | cut -d ' ' -f1)"
+            jq -e --arg name "$file" --arg digest "$digest" \
+              'any(.assets[]; .name == $name and .state == "uploaded" and .digest == $digest)' \
+              <<< "$draft"
+          done
+          test "$(gh api "$repo/commits/master" --jq .sha)" = "$GITHUB_SHA"
+          gh api --method PATCH "$repo/releases/$id" -F draft=false --jq .html_url
+          gh api "$repo/releases/$id" | jq -e '.immutable and (.draft | not)'
