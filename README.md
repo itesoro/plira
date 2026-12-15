@@ -5,7 +5,7 @@
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-blue)](pyproject.toml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-**PLiRA (Piecewise Linear Resource Allocation)** minimizes linear and convex piecewise-linear costs in Python.
+**PLiRA** (**P**iecewise **Li**near **R**esource **A**llocation) minimizes linear and convex piecewise-linear costs in Python.
 Each variable has bounds and can have its own cost. You can also put costs and limits on **one shared sum** such as `x + y - z` and limit disjoint subtotals.
 PLiRA solves this [special case of the resource allocation problem (RAP)](#which-models-work) for continuous, integer and fixed-step variables.
 
