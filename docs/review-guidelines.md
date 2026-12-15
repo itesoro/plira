@@ -9,7 +9,7 @@ List any gaps in verification separately.
 
 - Can you find a supported use case that requires a user to rely on unspecified behavior?
 - Can you find a sequence of public API calls for which PLiRA breaks a guarantee, including after a failed call?
-- Can you find permitted behavior that contradicts an expectation established by the rest of the API or a common Python convention?
+- Can you find a case where the contract allows several behaviors and PLiRA’s choice conflicts with what users would reasonably expect?
 - Can you find a test that a conforming implementation could fail?
 - Can you find a testable guarantee that a plausible implementation could violate while passing the entire suite?
 - Can you find a test that bypasses the public API or relies on an implementation detail?
