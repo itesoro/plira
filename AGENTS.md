@@ -2,6 +2,7 @@
 
 [API reference](docs/api-reference.md) defines the public contract.
 Do not change it without an explicit request from a maintainer.
+Apply the [Review guidelines](docs/review-guidelines.md) when proposing or reviewing changes.
 
 Test only through the public API.
 Every test failure must identify a violation of the contract by the implementation.
