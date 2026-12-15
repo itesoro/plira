@@ -32,6 +32,165 @@ def test_freeze_and_reuse_without_aliases():
     assert s.solve(budget=10, target=6)[x, y] == first[x, y]
 
 
+def test_shared_bounds_apply_to_each_expression():
+    m = Model()
+    target = m.parameter("target")
+    direction = m.parameter("direction")
+    x, y = [m.variable(name, ub=20, integer=True) for name in "xy"]
+    result = m.constraint(x - target, y - target, lb=-5, ub=5)
+    assert result is None
+    m.minimize(direction * (x - y))
+    solver = m.compile()
+    assert solver.solve(target=10, direction=1)[x, y] == (5, 15)
+    assert solver.solve(target=12, direction=-1)[x, y] == (17, 7)
+
+
+def test_one_sided_bounds_leave_the_other_side_unrestricted():
+    m = Model()
+    direction = m.parameter("direction")
+    x, y = [m.variable(name, lb=-5, ub=5) for name in "xy"]
+    m.constraint(x, lb=None, ub=0)
+    m.constraint(y, lb=0, ub=None)
+    m.minimize(direction * (x - y))
+    solver = m.compile()
+    assert solver.solve(direction=1)[x, y] == (-5, 5)
+    assert solver.solve(direction=-1)[x, y] == (0, 0)
+
+
+def test_parameter_bounds_can_coincide_or_be_infeasible():
+    m = Model()
+    a, b = [m.parameter(name) for name in "ab"]
+    x = m.variable("x", ub=10, step=0.25)
+    m.constraint(x, lb=a+1, ub=b-1)
+    m.minimize(-x)
+    solver = m.compile(a=1)
+    assert solver.solve(b=3)[x] == 2
+    with pytest.raises(SolveError) as err:
+        solver.solve(b=2)
+    assert err.value.status == INFEASIBLE
+    assert solver.solve(b=3.4)[x] == 2.25
+
+
+def test_rejected_constraints_preserve_the_model():
+    m = Model()
+    p = m.parameter("p")
+    x = m.variable("x", ub=2)
+    m.minimize(-x)
+    assert m.compile(p=-1e308).solve()[x] == 2
+
+    # Evaluating the rejected lower bound at p = -1e308 would overflow.
+    with pytest.raises(TypeError):
+        m.constraint(p, x <= 1, lb=1e308)
+    assert m.compile(p=-1e308).solve()[x] == 2
+
+
+def test_constraint_overflow_leaves_no_partial_bounds():
+    m = Model()
+    p = m.parameter("p")
+    x = m.variable("x", ub=2)
+    m.minimize(-x)
+
+    # Comparing -1e308 with 1e308 by subtraction can overflow.
+    try:
+        m.constraint(p, 0*x - 1e308, lb=1e308)
+    except ValueError:
+        assert m.compile(p=-1e308).solve()[x] == 2
+        m.constraint(p, lb=3)
+        with pytest.raises(SolveError) as err:
+            m.compile(p=2).solve()
+        assert err.value.status == INFEASIBLE
+        assert m.compile(p=3).solve()[x] == 2
+    else:
+        # A deferred comparison must still prevent a solution.
+        with pytest.raises((ValueError, SolveError)) as err:
+            m.compile(p=1e308).solve()
+        if isinstance(err.value, SolveError):
+            assert err.value.status in (INFEASIBLE, NUMERICAL)
+
+
+def test_mixed_arguments_are_rejected_before_bound_arithmetic():
+    m = Model()
+    x = m.variable("x", ub=2)
+    expr = 0*x - 1e308
+    with pytest.raises(TypeError):
+        m.constraint(expr, x <= 1, lb=1e308)
+    with pytest.raises(TypeError):
+        m.constraint(x <= 1, expr, lb=1e308)
+
+
+def test_rejected_bound_preserves_expressions_created_during_conversion():
+    m = Model()
+    p = m.parameter("p")
+    x = m.variable("x", ub=2)
+    m.minimize(-x)
+    solution = m.compile(p=2).solve()
+    expressions = []
+
+    class Bound(float):
+        def __float__(self):
+            expressions.append(p + 8)
+            return super().__float__()
+
+    with pytest.raises(ValueError):
+        m.constraint(x, lb=Bound(math.inf))
+    assert solution[p + 100] == 102
+    for expr in expressions:
+        assert solution[expr] == 10
+
+
+def test_failed_edits_leave_declarations_and_constraints_usable():
+    m = Model()
+    with pytest.raises(ValueError):
+        m.variable("x", ub=math.inf)
+    x, y = [m.variable(name, ub=5) for name in "xy"]
+    m.constraint(x - y, y - x, ub=2, robust=True)
+    with pytest.raises(TypeError):
+        m.constraint(x, y, ub=x)
+    with pytest.raises(TypeError):
+        m.constraint(x <= 1, y)
+    with pytest.raises(ValueError):
+        m.minimize(x, Model().parameter("p"))
+    m.minimize(-x - y)
+    assert m.compile().solve()[x, y] == (2, 2)
+
+
+def test_invalid_constraint_bounds_and_arguments():
+    m = Model()
+    x = m.variable("x", ub=5)
+    foreign = Model().parameter("p")
+    with pytest.raises(ValueError):
+        m.constraint(lb=0)
+    with pytest.raises(ValueError):
+        m.constraint(foreign, ub=1)
+    with pytest.raises(ValueError):
+        m.constraint(x, lb=foreign)
+    with pytest.raises(ValueError):
+        m.constraint(x, ub=math.inf)
+    with pytest.raises(TypeError):
+        m.constraint(x, lb=None, ub=None)
+    with pytest.raises(TypeError):
+        m.constraint(x, x <= 2, lb=1)
+    with pytest.raises(TypeError):
+        m.constraint(x <= 2, ub=2)
+    with pytest.raises(TypeError):
+        m.constraint(x, 0, 1)
+    with pytest.raises(TypeError):
+        m.constraint(1, ub=2)
+    with pytest.raises(TypeError):
+        m.constraint(x, lb=x)
+    with pytest.raises(TypeError):
+        m.constraint(x, ub=True)
+
+
+def test_bounds_still_require_affine_expressions_at_compilation():
+    m = Model()
+    x = m.variable("x", ub=5)
+    m.constraint(abs(x - 2), ub=1)
+    m.minimize(x)
+    with pytest.raises(TypeError):
+        m.compile()
+
+
 def test_parameter_arithmetic_and_runtime_sign_changes():
     m = Model()
     a, b, p = [m.parameter(k) for k in ("a", "b", "p")]
