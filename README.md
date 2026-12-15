@@ -5,30 +5,27 @@
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-blue)](https://github.com/itesoro/plira/blob/master/pyproject.toml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/itesoro/plira/blob/master/LICENSE)
 
-**PLiRA is a Python solver for dividing a limited supply at minimum cost or maximum profit.**
-Try it if you solve the same model thousands of times with changing inputs, such as distributing each product in a catalog across stores.
+**PLiRA is a Python solver for allocating scarce resources at minimum cost or maximum profit.**
+It works best when you repeatedly solve the same model with one shared total and a linear or convex piecewise-linear cost for each choice.
 
-## Why use PLiRA if you already use CVXPY?
+For example, a warehouse must decide how many units of each of 10,000 products to send to each store.
+If the products ship independently, compile one model and solve it for each product's available stock and demand forecasts.
+If all products going to a store must also fit in one truck, the stock and truck limits overlap. That joint problem needs a more general solver.
 
-PLiRA specializes in problems with **one shared total** and a cost or profit curve for each decision.
-For one product, the total is the warehouse stock. PLiRA can rank groups of units by expected profit and allocate each group in one step.
+## Performance
 
-We varied stock and demand forecasts across four stores. Each Python call returned all four shipments.
-Both libraries reused their models. CVXPY used parameters with `warm_start=True`.
+Each Python call split one product across four stores and returned all four shipment quantities.
+Both libraries reused their models as stock and demand changed.
 
-| After warm-up | PLiRA | CVXPY | Speedup on this model |
+| Time per call after warm-up | PLiRA | CVXPY (`warm_start=True`) | Speedup on this model |
 | --- | ---: | ---: | ---: |
 | Whole units | **18.4 µs** | 5.96 ms with HiGHS | 324× |
 | Continuous quantities | **17.9 µs** | 1.20 ms with Clarabel | 67× |
 
-**For a handful of solves, stick with CVXPY.** Building the integer model and solving it once took 25 ms with CVXPY and HiGHS.
-PLiRA took 15.2 s with an empty Numba cache or 0.51 s with a populated cache.
-The estimated break-even point from a cold start was about [2,600 calls on this workload](https://github.com/itesoro/plira/blob/master/benchmarks/README.md#startup-cost).
+**For short runs, startup can outweigh the savings.** Building the integer model and solving it once took PLiRA 15.2 s with an empty Numba cache or 0.51 s with a populated cache.
+On this workload the [estimated break-even point](https://github.com/itesoro/plira/blob/master/benchmarks/README.md#startup-cost) was about 2,600 calls with an empty cache and 82 with a populated cache.
 
-**Keep a general solver for overlapping limits.** PLiRA can allocate each product separately.
-If all products for a store must also fit in one truck, its capacity limit overlaps the individual stock limits.
-
-[Check your model](https://github.com/itesoro/plira#which-models-work) · [Run the benchmark](https://github.com/itesoro/plira/blob/master/benchmarks/README.md#comparison-with-cvxpy) · [Read the API](https://github.com/itesoro/plira/blob/master/API.md)
+[Supported models](https://github.com/itesoro/plira#which-models-work) · [Benchmark code and results](https://github.com/itesoro/plira/blob/master/benchmarks/README.md#comparison-with-cvxpy) · [API](https://github.com/itesoro/plira/blob/master/API.md)
 
 ## Quick start
 
