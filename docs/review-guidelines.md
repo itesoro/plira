@@ -10,13 +10,14 @@ List any gaps in verification separately.
 - Can you find a supported use case that requires a user to rely on unspecified behavior?
 - Can you find a sequence of public API calls for which PLiRA breaks a guarantee, including after a failed call?
 - Can you find a case where the contract allows several behaviors and PLiRA’s choice conflicts with what users would reasonably expect?
-- Can you find a test that a conforming implementation could fail?
+- Can you find a test that could fail even when the implementation satisfies both the contract and reasonable user expectations?
 - Can you find a testable guarantee that a plausible implementation could violate while passing the entire suite?
 - Can you find a test that bypasses the public API or relies on an implementation detail?
 - Can you find a branch reachable through the public API that no test exercises?
 
-For example, when the contract allows several optimal allocations, a test that accepts only one of them rejects valid implementations.
-See [Test the contract](development.md#test-the-contract) for ways to check the result.
+Even if the contract said nothing about failed edits, users could reasonably expect to correct a rejected constraint without rebuilding the model.
+When several optimal allocations are valid, preferring one split is insufficient reason to reject the others.
+See [Test public behavior](development.md#test-public-behavior) for ways to check the result.
 
 ## Changes
 
@@ -35,8 +36,9 @@ Which part became simpler, and what duplication, ambiguity or complexity disappe
 Can you find a change to either of the other two parts?
 
 - **API reference.** Can you find an implementation that conforms to one version of the contract but violates the other?
-  Can you find a test failure that no longer implies a violation of the revised contract, or a guarantee that became harder to understand or apply?
-- **Tests.** Can you find a plausible contract violation the original suite caught that now goes undetected?
+  Can you find a test that still checks a guarantee the revised contract now leaves implicit?
+  Did any guarantee become harder to understand or apply?
+- **Tests.** Can you find a violation of the contract or of reasonable user expectations that only the original suite would catch?
   Can you find a failure that became harder to diagnose or a previously covered branch that no test reaches?
 - **Implementation.** Can you find a user-visible regression or a workload with a significant performance regression?
 
