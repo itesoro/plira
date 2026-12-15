@@ -82,28 +82,3 @@ jobs:
       - name: Check types
         if: matrix.python == '3.14'
         run: python -m mypy --strict src/plira tests/test_typing.py
-
-  latest:
-    name: Tag the current stable release
-    if: >-
-      github.repository == 'itesoro/plira' &&
-      github.event_name == 'push' &&
-      github.ref == 'refs/heads/master' &&
-      github.event.head_commit.message == 'Point latest at the immutable PLiRA 0.4.0 release'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - name: Create latest without overwriting an existing tag
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          repo="repos/$GITHUB_REPOSITORY"
-          sha=158de6367c1296c6e7e6a5e368c3c6850a0668f8b639d81cdc9f3d4ec36dcef5
-          test "$(gh api "$repo/git/ref/heads/master" --jq .object.sha)" = "$GITHUB_SHA"
-          gh api "$repo/releases/latest" | jq -e \
-            '.tag_name == "v0.4.0" and .immutable and (.draft or .prerelease | not)'
-          test "$(gh api "$repo/git/ref/tags/v0.4.0" --jq .object.sha)" = "$sha"
-          gh api --method POST "$repo/git/refs" -f ref=refs/tags/latest -f sha="$sha"
-          test "$(gh api "$repo/git/ref/tags/latest" --jq .object.sha)" = "$sha"
