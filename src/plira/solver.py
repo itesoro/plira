@@ -10,7 +10,7 @@ from ._detail import kernel, types
 from ._detail.numeric import parameter_value
 from ._detail.typing import FloatArray, Number
 from ._detail.values import Bindings, expression_value
-from .model import Expression
+from .model import Expression, _plain_parameters
 
 
 class Solution:
@@ -201,6 +201,9 @@ class Solver:
 
         Notes
         -----
+        For continuous quantities, express any acceptable deviation in
+        the model, for example `m.constraint(x >= t - eps, x <= t + eps)`.
+        Float64 rounding can affect feasibility near a boundary.
         A discrete solution is optimized on the grid. Rounding a continuous
         optimum can change feasibility and optimality. PLiRA prefers
         zero when the all-zero point is optimal. Other ties can yield
@@ -222,6 +225,7 @@ class Solver:
         >>> solver.solve(bound=3.5)[x]
         3
         """
+        parameters = _plain_parameters(parameters)
         if len(parameters) != len(self.parameters) or any(
             k not in parameters for k in self.parameters
         ):

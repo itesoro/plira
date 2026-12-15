@@ -15,7 +15,7 @@ def test_freeze_and_reuse_without_aliases():
     x = m.variable("x", ub=8, integer=True)
     y = m.variable("y", ub=10, integer=True)
     m.constraint(x + y <= b)
-    m.minimize(2 * relu(t - x) + abs(7 - y))
+    m.minimize(2*relu(t - x) + abs(7 - y))
     s = m.compile()
     assert s.parameters == ("budget", "target")
     assert s.variables == ("x", "y")
@@ -35,10 +35,10 @@ def test_freeze_and_reuse_without_aliases():
 def test_parameter_arithmetic_and_runtime_sign_changes():
     m = Model()
     a, b, p = [m.parameter(k) for k in ("a", "b", "p")]
-    x = m.variable("x", lb=-3, ub=2 + abs(a))
+    x = m.variable("x", lb=-3, ub=2+abs(a))
     y = m.variable("y", lb=-4, ub=6)
-    m.constraint(p * (x - y) <= a / b)
-    m.minimize(abs(x - b) + 2 * abs(y + 0.5) + relu(2 * (y - x) - b))
+    m.constraint(p * (x-y) <= a / b)
+    m.minimize(abs(x - b) + 2*abs(y + 0.5) + relu(2*(y-x) - b))
     solver = m.compile()
     assert solver.solve(a=1, b=2, p=1)[x, y] == (0.0, -0.5)
     assert solver.solve(a=1, b=2, p=-1)[x, y] == (2.0, -0.5)
@@ -70,7 +70,7 @@ def test_errors_on_bad_parameters_are_recoverable():
         with pytest.raises(TypeError):
             s.solve(**params)
     with pytest.raises(ValueError):
-        s.solve(a=2**53 + 1)
+        s.solve(a=(2**53 + 1))
     for v in [math.inf, -math.inf, math.nan, -1]:
         with pytest.raises(SolveError) as err:
             s.solve(a=v)
@@ -110,7 +110,7 @@ def test_invalid_expressions_and_arguments():
     with pytest.raises(TypeError):
         m.variable("a", ub=True)
     with pytest.raises(ValueError):
-        m.variable("a", ub=2**53 + 1)
+        m.variable("a", ub=(2**53 + 1))
     with pytest.raises(ValueError):
         m.variable("a", ub=1, integer=True, step=2)
     p = m.parameter("p")
@@ -161,7 +161,7 @@ def test_invalid_expressions_and_arguments():
     [
         lambda x: -abs(x),
         lambda x: -relu(x),
-        lambda x: -2 * (relu(x) + 5),
+        lambda x: -2 * (relu(x)+5),
     ],
 )
 def test_reject_negative_weight(expr):
@@ -191,7 +191,7 @@ def test_equal_objectives_prefer_zero_instead_of_gratuitous_motion():
     a = m.parameter("a")
     x = m.variable("x", lb=-1, ub=10)
     y = m.variable("y", lb=-1, ub=5)
-    m.minimize(abs(x - y) + a * (x - y))
+    m.minimize(abs(x - y) + a*(x-y))
     s = m.compile()
     assert s.solve(a=0)[x, y] == (0.0, 0.0)
     assert s.solve(a=1)[x, y] == (0.0, 0.0)

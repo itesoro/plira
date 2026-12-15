@@ -10,8 +10,8 @@ from plira import INVALID, Model, SolveError, UnsupportedModel, relu
 def test_binding_keeps_free_parameter_order_and_existing_solvers():
     m = Model()
     p, q, r, s = [m.parameter(k) for k in ("p", "q", "r", "s")]
-    x = m.variable("x", ub=relu(2 * p + q))
-    m.minimize(abs(x - r / s))
+    x = m.variable("x", ub=relu(2*p + q))
+    m.minimize(abs(x - r/s))
     generic = m.compile()
     fixed = m.compile(p=2, r=10)
     other = m.compile(s=4, r=4, q=3, p=2)
@@ -33,7 +33,7 @@ def test_zero_weight_allows_each_single_direction_to_compile():
     t = m.parameter("t")
     x, y, z = (m.variable(name, ub=10, step=0.1) for name in "xyz")
     m.minimize(
-        first * abs(x - z - t) + relu(2 * second - 1) * abs(y - z - t),
+        first*abs(x - z - t) + relu(2*second - 1)*abs(y - z - t),
         x + y + z,
     )
     with pytest.raises(UnsupportedModel):
@@ -56,10 +56,10 @@ def test_zero_weight_allows_each_single_direction_to_compile():
 def test_fixed_zero_variables_remain_queryable_and_respect_constraints():
     m = Model()
     gate, size, factor = [m.parameter(k) for k in ("gate", "size", "factor")]
-    x = m.variable("x", ub=gate * size)
-    y = m.variable("y", ub=(1 - gate) * size)
+    x = m.variable("x", ub=gate*size)
+    y = m.variable("y", ub=(1-gate)*size)
     z = m.variable("z", ub=size)
-    m.constraint(factor * x + 2 * y + z <= 12, robust=True)
+    m.constraint(factor*x + 2*y + z <= 12, robust=True)
     m.minimize(abs(x + z - 12) + abs(y + z - 6), -z)
     with pytest.raises(UnsupportedModel):
         m.compile()
@@ -74,7 +74,7 @@ def test_disabled_term_tolerates_a_zero_denominator():
     gate = m.parameter("gate")
     p = m.parameter("p")
     x = m.variable("x", ub=5)
-    m.minimize(gate * abs(x / p - 2) - x)
+    m.minimize(gate*abs(x/p - 2) - x)
     with pytest.raises(ZeroDivisionError):
         m.compile(gate=1, p=0)
     assert m.compile(gate=0, p=0).solve()[x] == 5
@@ -120,7 +120,7 @@ def test_only_compile_time_zeros_can_remove_a_second_sum():
     m = Model()
     gate = m.parameter("gate")
     x, y, z = (m.variable(name, ub=2, integer=True) for name in "xyz")
-    m.minimize(abs(x + y - 2) + gate * abs(y + z - 1), x + z)
+    m.minimize(abs(x + y - 2) + gate*abs(y + z - 1), x + z)
     with pytest.raises(UnsupportedModel):
         m.compile()
     assert m.compile(gate=0).solve()[x, y, z] == (0, 2, 0)
@@ -138,7 +138,7 @@ def _all_bindings(model, values, *variables):
 def test_bind_every_subset_preserves_grid_boundaries():
     m = Model()
     high, low = m.parameter("high"), m.parameter("low")
-    x = m.variable("x", ub=high - low, step=0.001)
+    x = m.variable("x", ub=high-low, step=0.001)
     m.minimize(-x)
     for fixed, result in _all_bindings(m, dict(high=0.12, low=0.07), x):
         assert result == (0.05,), fixed
@@ -147,8 +147,8 @@ def test_bind_every_subset_preserves_grid_boundaries():
 def test_partial_binding_preserves_small_terms_after_cancellation():
     m = Model()
     a, b, c, identity = [m.parameter(key) for key in ("a", "b", "c", "identity")]
-    term = relu(identity * (a + b) / identity)
-    x = m.variable("x", ub=term - c)
+    term = relu(identity * (a+b) / identity)
+    x = m.variable("x", ub=term-c)
     m.minimize(-x)
     params = dict(a=2**50, b=0.07, c=2**50, identity=1)
     for fixed, result in _all_bindings(m, params, x):
@@ -190,7 +190,7 @@ def test_bound_and_breakpoint_at_the_same_tick_after_binding(step):
     x = m.variable("x", ub=2, step=step)
     y = m.variable("y", ub=2, step=step)
     m.constraint(p * x <= t)
-    m.minimize(relu(t - p * y), -x + y)
+    m.minimize(relu(t - p*y), -x + y)
     num, den = {0.001: (1, 1000), 0.025: (1, 40), 0.1: (1, 10), 0.5: (1, 2)}[step]
     for factor in (0.7, 1.3, 1.0, 3.0, 257.0):
         for k in (1, 2, 3):
@@ -227,7 +227,7 @@ def test_opposite_terms_cancel_before_structural_checks():
     m = Model()
     p = m.parameter("p")
     x, y, z = [m.variable(name, ub=5, integer=True) for name in "xyz"]
-    m.minimize(abs(x + y - 4) + (p - p) * abs(y + z - 2), x + z)
+    m.minimize(abs(x + y - 4) + (p-p)*abs(y + z - 2), x + z)
     solver = m.compile()
     assert solver.parameters == ("p",)
     with pytest.raises(SolveError) as err:
@@ -240,7 +240,7 @@ def test_common_factor_survives_sign_changes_and_swapped_operands():
     m = Model()
     a = m.parameter("a")
     x, y = [m.variable(name, ub=3, integer=True) for name in "xy"]
-    m.minimize(abs(2 * a * x - (a * 2) * y - 4), x + y)
+    m.minimize(abs(2*a*x - (a*2)*y - 4), x + y)
     solver = m.compile()
     for factor, expected in ((1, (2, 0)), (-2, (0, 1)), (0, (0, 0))):
         assert solver.solve(a=factor)[x, y] == expected

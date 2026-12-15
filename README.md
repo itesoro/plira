@@ -2,91 +2,101 @@
 
 [![CI](https://img.shields.io/github/actions/workflow/status/itesoro/plira/tests.yml?branch=master&event=push&label=CI)](https://github.com/itesoro/plira/actions/workflows/tests.yml)
 [![Latest release](https://img.shields.io/github/v/release/itesoro/plira)](https://github.com/itesoro/plira/releases/latest)
-[![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-blue)](https://github.com/itesoro/plira/blob/master/pyproject.toml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/itesoro/plira/blob/master/LICENSE)
+[![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-blue)](pyproject.toml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-**PLiRA is a Python solver for repeated optimization with one shared sum or balance.**
+**PLiRA minimizes linear and convex piecewise-linear costs in Python.**
+Each variable has bounds and can have its own cost. You can also put limits and costs on one shared sum, such as `x + y` or `x + y - z`.
 
-[Split stock between stores](https://github.com/itesoro/plira/blob/master/examples/inventory.py) (`sum(shipments) <= stock`) or [size two orders](https://github.com/itesoro/plira#size-two-orders-to-open-a-hedged-position) (`buy == sell`).
-Use bounded quantities that vary continuously, in whole units or in fixed increments.
-Each quantity can have its own linear or convex piecewise-linear cost, such as a higher price after the first three units.
-Overlapping group limits or quadratic costs require a different solver.
-
-Compile once, then call `solver.solve()` as prices, demand or limits change.
-Our [four-store integer benchmark](https://github.com/itesoro/plira#performance) took **18.4 µs** per call after warm-up versus **5.96 ms** with CVXPY and HiGHS.
-Building the PLiRA model and solving it once took **15.2 s** with an empty Numba cache or **0.51 s** with a populated cache.
-
-[Check your model](https://github.com/itesoro/plira#which-models-work) · [Install](https://github.com/itesoro/plira#install) · [API reference](https://github.com/itesoro/plira/blob/master/API.md) · [Project status](https://github.com/itesoro/plira#project-status)
-
-## Size two orders to open a hedged position
-
-A strategy buys June futures and sells September futures on the same underlying.
-With equal contract multipliers, equal quantities offset a common price move. The spread between the two prices can still change.
-
-Each pair must offer a spread (sale price minus purchase price) **above 4 ticks** at the quoted prices. This threshold includes fees.
-At most **5 contracts** may be unhedged, even if only one order fills.
-Prices below are in ticks.
-
-| Order | Best price | Next price |
+| For bounded continuous variables | Supported | Unsupported as written |
 | --- | --- | --- |
-| Buy June | 3 at 1,000 | 2 more at 1,002 |
-| Sell September | 2 at 1,008 | 4 more at 1,005 |
+| Cost | `3*x + abs(y - 4)` | `3*x + (y - 4)**2` |
+| Limit | `x + y <= 10` | `2*x + 3*y <= 10` |
+| Two limits | `x + y >= 4`, `x + y <= 10` | `x + y >= 4`, `y + z <= 10` |
 
-The first two pairs have a spread of 8 ticks each. The third offers 5 ticks and the fourth only 3.
-The best order sizes at these prices are **buy 3, sell 3**.
+PLiRA also supports integers and fixed steps such as 0.25.
+[Check the model rules](#which-models-work) for steps, subtotals and multiple costs.
+
+Check the model once with `m.compile()`, then call `solve()` with new prices, demand or limits.
+The first `solve()` compiles or loads the Numba kernel.
+On a [four-store integer problem](#performance), a Python call took **18.4 µs** after warm-up versus **5.96 ms** with CVXPY and HiGHS.
+Building and solving the first PLiRA model took **15.2 s** with an empty Numba cache or **0.51 s** with a populated cache.
+
+[Install](#install) · [Meet a target at minimum cost](#meet-a-target-at-minimum-cost) · [Size two hedged orders](#size-two-hedged-orders) · [Documentation](#documentation)
+
+## Install
+
+In a [uv](https://docs.astral.sh/uv/) project with Python 3.10 or later, install the latest stable release.
+
+```sh
+uv add --raw https://github.com/itesoro/plira/archive/latest.zip
+```
+
+The `latest` tag moves with each stable release.
+Replace `latest` with the [version tag](https://github.com/itesoro/plira/releases/latest) before locking your dependencies to a specific revision.
+A lock for the moving tag can fail a hash check after a release.
+For a fixed file and checksum, use the wheel from that release.
+
+<details>
+<summary>pip and setup.cfg</summary>
+
+```sh
+python -m pip install https://github.com/itesoro/plira/archive/latest.zip
+```
+
+```ini
+[options]
+install_requires =
+    plira @ https://github.com/itesoro/plira/archive/latest.zip
+```
+
+</details>
+
+## Meet a target at minimum cost
+
+Two suppliers charge $3 and $5 per unit. They can deliver up to six units each, and the receiving dock can handle ten.
+Get as close as possible to the requested quantity, then choose the cheapest order among equally good matches.
 
 ```python
 import plira as pla
 
 m = pla.Model()
-ask = m.parameter("ask")
-bid = m.parameter("bid")
-ask_qty = m.parameter("ask_qty")
-bid_qty = m.parameter("bid_qty")
-buy = m.variable("buy", ub=ask_qty + 2, integer=True)
-sell = m.variable("sell", ub=bid_qty + 4, integer=True)
-
-m.constraint(buy == sell)
-m.constraint(buy - sell <= 5, sell - buy <= 5, robust=True)
-
-# At the second level, buying costs 2 ticks more and selling brings in 3 ticks less.
-cost = ask * buy + 2 * pla.relu(buy - ask_qty)
-proceeds = bid * sell - 3 * pla.relu(sell - bid_qty)
-surplus = proceeds - cost - 4 * buy
-m.minimize(-surplus, buy)
+target = m.parameter("target")
+x = m.variable("x", ub=6, integer=True)
+y = m.variable("y", ub=6, integer=True)
+m.constraint(x + y <= 10)
+cost = 3*x + 5*y
+m.minimize(abs(x + y - target), cost)
 
 solver = m.compile()
-print(solver.solve(ask=1000, bid=1008, ask_qty=3, bid_qty=2)[buy, sell])  # (3, 3)
-print(solver.solve(ask=1000, bid=1008, ask_qty=6, bid_qty=2)[buy, sell])  # (5, 5)
-print(solver.solve(ask=1000, bid=1007, ask_qty=6, bid_qty=2)[buy, sell])  # (2, 2)
-print(solver.solve(ask=1000, bid=1004, ask_qty=6, bid_qty=2)[buy, sell])  # (0, 0)
+order = solver.solve(target=8)
+print(order[x, y, cost])                     # (6, 2, 28.0)
+print(solver.solve(target=12)[x, y, cost])  # (6, 4, 38.0)
 ```
 
-Each call supplies the best prices and quantities. The second level keeps the same price offset and quantity.
-`pla.relu(x)` means `max(0, x)` and counts the contracts that use that second level.
-The model maximizes total surplus assuming both orders fill at the quoted prices.
-Only the five-contract limit uses `robust=True`, so it holds for any combination of partial fills.
-
-- When six contracts are available at the best ask, six pairs beat the threshold. The risk limit caps both orders at five.
-- At a bid of 1,007, pairs three through five add exactly zero surplus. The second objective, `buy`, breaks the tie in favor of two pairs.
-- At 1,004, no pair beats the threshold. The strategy submits no orders.
+The first objective minimizes the absolute difference from the target.
+The second breaks ties by cost. Both orders use all six cheaper units.
+When the target rises to 12, the dock limit leaves two units unfilled.
+If no order satisfies the constraints, `solve()` raises [`pla.SolveError`](docs/api-reference.md#errors).
 
 ## Which models work?
 
-Use `ub` for the required upper bound. The lower bound `lb` defaults to zero.
-Variables are continuous by default. Set `integer=True` for whole units or `step=0.25` for quarter units.
-Minimize linear or convex piecewise-linear costs, including `abs(x - target)` and `pla.relu(x - cap)`.
-To maximize concave piecewise-linear profit, use `m.minimize(-profit)`.
+- Variables are continuous by default. Set an upper bound `ub` for each one. The lower bound `lb` defaults to zero. Use `integer=True` for whole units or `step=0.25` for quarter units.
+- Use linear terms and nonnegative multiples of `abs(x - target)` or `pla.relu(x - cap)` in costs. `pla.relu(t)` means `max(0, t)`. To maximize concave piecewise-linear profit, minimize its negative.
+- Write constraints as linear comparisons, including constants. For example, express a limit on absolute error as `m.constraint(x - target <= 5, target - x <= 5)`. An `abs` or `pla.relu` that depends on a variable belongs in the objective.
+- Independent variables may have different steps or mix continuous and discrete values. Linear objective terms such as `3*x + 5*y` can always use different coefficients.
 
-Several variables can share one signed sum, such as `x + y - z`.
+For continuous quantities, [specify the error you can accept](docs/usage-guide.md#continuous-tolerances) in the units of your model.
 
-- All variables in the sum must be continuous or all must be discrete.
-- Continuous variables need coefficients of equal magnitude, so `2*x + 3*y <= budget` is unsupported. For discrete variables, one step in each variable must change the sum by the same absolute amount.
-- One constraint or penalty must contain the full sum. You can also limit disjoint subtotals.
-- All penalties involving several variables must use that same sum, up to scale and offset.
+When several variables appear together in a constraint or inside one `abs` or `pla.relu` penalty, check the following rules.
 
-`m.compile()` raises `pla.UnsupportedModel` for unsupported combinations of sums, group limits and grid steps.
-There is no fallback to another optimizer.
+1. One constraint or penalty must contain the full shared sum. Every penalty involving multiple variables must use that same sum, up to scale and offset.
+2. Constraints can also limit disjoint subtotals. Given `x + y - z`, you can limit `x - z` but cannot change that subtotal to `x + z`.
+3. Variables in the sum must be all continuous or all discrete. Continuous variables need coefficients of equal magnitude. For discrete variables, one step in each must change the sum by the same absolute amount.
+
+For example, `x + 2*y` works with `step=0.5` for `x` and `step=0.25` for `y`. One step in either variable adds 0.5.
+The [API reference](docs/api-reference.md#supported-models) gives the exact rules after fixing parameters and applying `robust=True`.
+`m.compile()` raises `pla.UnsupportedModel` if the resulting sums or steps are incompatible. There is no fallback solver.
 
 <details>
 <summary>Compare seven pairs of supported and rejected models</summary>
@@ -104,58 +114,86 @@ Use `m.minimize(0)` in rows that specify only constraints.
 | A cost of `abs(x + 2*y - 6)` | `step=0.5` for `x`, `step=0.25` for `y` | `step=0.5` for both |
 | `x + y == 5` with integer `x` | Integer `y` | Continuous `y` |
 
-A shared sum requires equal coefficient magnitudes after accounting for the grid steps.
-For `x + 2*y`, a step of 0.5 in `x` changes the sum by the same amount as a step of 0.25 in `y`.
-
 </details>
 
-- [Check the exact modeling rules](https://github.com/itesoro/plira/blob/master/API.md#supported-models) or [compile separate variants](https://github.com/itesoro/plira/blob/master/docs/usage.md#compile-variants).
-- [Honor existing orders before maximizing profit](https://github.com/itesoro/plira/blob/master/docs/usage.md#priorities-and-costs) with multiple objectives in priority order.
-- [Keep a limit valid under partial use](https://github.com/itesoro/plira/blob/master/docs/usage.md#uncertain-quantities) with `robust=True`.
+## Size two hedged orders
 
-## Install
+A strategy buys June futures and sells September futures on the same underlying.
+With equal contract multipliers, equal quantities offset a common price move. The spread between the two prices can still change.
 
-Run this inside a uv project with Python 3.10 or later. It selects the [latest release](https://github.com/itesoro/plira/releases/latest) and records the exact wheel URL and SHA-256 digest in `pyproject.toml`.
+Open a pair only when its spread (sale price minus purchase price) is **above 4 ticks** at the quoted prices. This threshold includes fees.
+At most **5 contracts** may be unhedged, even if only one order fills.
+A tick is one price increment.
 
-```sh
-uv add --raw -r https://raw.githubusercontent.com/itesoro/plira/master/latest.txt
+| Order | Best price in ticks | Next price in ticks |
+| --- | --- | --- |
+| Buy June | 3 at 1,000 | 2 more at 1,002 |
+| Sell September | 2 at 1,008 | 4 more at 1,005 |
+
+The first two pairs have a spread of 8 ticks each. The third offers 5 ticks and the fourth only 3.
+The best order sizes at these prices are **buy 3, sell 3**.
+
+```python
+import plira as pla
+
+m = pla.Model()
+ask = m.parameter("ask")
+bid = m.parameter("bid")
+ask_qty = m.parameter("ask_qty")
+bid_qty = m.parameter("bid_qty")
+buy = m.variable("buy", ub=ask_qty+2, integer=True)
+sell = m.variable("sell", ub=bid_qty+4, integer=True)
+
+m.constraint(buy == sell)
+m.constraint(buy - sell <= 5, sell - buy <= 5, robust=True)
+
+# Level two costs 2 ticks more to buy and pays 3 ticks less to sell.
+cost = ask*buy + 2*pla.relu(buy - ask_qty)
+proceeds = bid*sell - 3*pla.relu(sell - bid_qty)
+surplus = proceeds - cost - 4*buy
+m.minimize(-surplus, buy)
+
+solver = m.compile()
+sizes = (buy, sell)
+print(solver.solve(ask=1000, bid=1008, ask_qty=3, bid_qty=2)[sizes])  # (3, 3)
+print(solver.solve(ask=1000, bid=1008, ask_qty=6, bid_qty=2)[sizes])  # (5, 5)
+print(solver.solve(ask=1000, bid=1007, ask_qty=6, bid_qty=2)[sizes])  # (2, 2)
+print(solver.solve(ask=1000, bid=1004, ask_qty=6, bid_qty=2)[sizes])  # (0, 0)
 ```
 
-<details>
-<summary>Using <code>pip</code> or <code>setup.cfg</code></summary>
+Each call supplies the best buy and sell prices (`ask`, `bid`) and quantities at those prices (`ask_qty`, `bid_qty`).
+The next price level keeps the same price offset and quantity.
+The `pla.relu` terms count the contracts at the second level.
 
-```sh
-python -m pip install -r https://raw.githubusercontent.com/itesoro/plira/master/latest.txt
-```
+The objective assumes both orders fill at the quoted prices.
+`buy == sell` applies to the submitted sizes. Only the five-contract limit uses `robust=True`, so it holds for any combination of partial fills.
 
-For `setup.cfg`, copy the single line from [the requirements file](https://raw.githubusercontent.com/itesoro/plira/master/latest.txt) under `[options]` → `install_requires`.
-
-</details>
+- When six contracts are available at the best ask, six pairs beat the threshold. The risk limit caps both orders at five.
+- At a bid of 1,007, pairs three through five add exactly zero surplus. The second objective, `buy`, breaks the tie in favor of two pairs.
+- At 1,004, no pair beats the threshold. The strategy submits no orders.
 
 ## Performance
 
-In the [inventory benchmark](https://github.com/itesoro/plira/blob/master/benchmarks/compare.py), each Python call split one product across four stores and returned all four shipment quantities.
-Both libraries reused their models as stock and demand changed.
+The [PLiRA model](examples/inventory.py) and the [CVXPY model](benchmarks/compare.py) split one product across four stores.
+Each timed Python call includes updating the inputs, solving and reading all four quantities.
+Both libraries reuse their models as stock and demand change.
 
 | Time per call after warm-up | PLiRA | CVXPY (`warm_start=True`) | Speedup on this model |
 | --- | ---: | ---: | ---: |
 | Whole units | **18.4 µs** | 5.96 ms with HiGHS | 324× |
 | Continuous quantities | **17.9 µs** | 1.20 ms with Clarabel | 67× |
 
-**For short runs, startup can outweigh the savings.** Building the integer model and solving it once took PLiRA 15.2 s with an empty Numba cache or 0.51 s with a populated cache.
-On this workload the [estimated break-even point](https://github.com/itesoro/plira/blob/master/benchmarks/README.md#startup-cost) was about 2,600 calls with an empty cache and 82 with a populated cache.
+Startup can outweigh those savings on short runs. On the integer workload, the [estimated break-even point](docs/benchmarks.md#startup-cost) was about 2,600 calls with an empty Numba cache and 82 with a populated cache.
+[Reproduce the comparison](docs/benchmarks.md#reproduce-the-comparison) or [see how solve time scales](docs/benchmarks.md#scaling).
 
-On this model, a [short Python function](https://github.com/itesoro/plira/blob/master/benchmarks/compare.py#L35-L47) that sorts eight profit levels can be faster still.
-Use PLiRA when you want to express group limits, priorities or fixed steps directly in the model.
-
-[Reproduce the benchmark](https://github.com/itesoro/plira/blob/master/benchmarks/README.md#comparison-with-cvxpy) · [See how solve time scales](https://github.com/itesoro/plira/blob/master/benchmarks/README.md#scaling)
-
-For a compiled model, the worst-case solve time is [`O(p + N log N)`](https://github.com/itesoro/plira/blob/master/ALGORITHM.md#cost-of-one-solve) for `p` inputs and scalar operations and `N` entries in the compiled model.
+After warm-up, one solve takes [`O(p + N log N)` time](docs/algorithm.md#cost-of-one-solve).
+Here `p` counts inputs and scalar operations and `N` counts entries in the compiled model.
 The number of possible grid values does not affect that bound.
 
-## Project status
+## Documentation
 
-We share PLiRA as is and have no plans for ongoing maintenance.
-We do not provide user support or accept [external pull requests](https://github.com/itesoro/plira/blob/master/.github/CONTRIBUTING.md).
+- [Usage guide](docs/usage-guide.md) · [API reference](docs/api-reference.md) · [Benchmarks](docs/benchmarks.md) · [Algorithm](docs/algorithm.md)
+- [Split inventory between stores](examples/inventory.py) · [Schedule lab time in 15-minute increments](examples/lab_time.py)
+- [Development](docs/development.md) · [Releases](docs/releases.md) · [Agent instructions](AGENTS.md)
 
-[API reference](https://github.com/itesoro/plira/blob/master/API.md) · [Usage guide](https://github.com/itesoro/plira/blob/master/docs/usage.md) · [Benchmarks](https://github.com/itesoro/plira/blob/master/benchmarks/README.md) · [Algorithm](https://github.com/itesoro/plira/blob/master/ALGORITHM.md) · [Development](https://github.com/itesoro/plira/blob/master/docs/development.md)
+PLiRA is provided as is, without user support or a commitment to ongoing maintenance.

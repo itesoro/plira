@@ -1,6 +1,6 @@
 # Development
 
-[API.md](../API.md) defines the public contract.
+[API reference](api-reference.md) defines the public contract.
 Read [AGENTS.md](../AGENTS.md) before changing code or tests.
 
 ## Verify a checkout
@@ -23,7 +23,7 @@ Use a fresh `NUMBA_CACHE_DIR` when changing imported functions or enabling `NUMB
 
 ## Test the contract
 
-The tests use the public package and the examples in `API.md`.
+The tests use the public package and the examples in the [API reference](api-reference.md).
 When several allocations are optimal, compare feasibility and costs at every priority.
 Check the allocation itself when the contract determines it, including the all-zero optimum.
 
@@ -37,4 +37,4 @@ If a user can trigger a branch, identify the guarantee that should hold there an
 
 ## Distribution
 
-[Publish a GitHub release](releases.md) to give users an immutable version tag.
+See [Releases](releases.md) for publishing and verifying a version.

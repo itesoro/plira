@@ -1,0 +1,87 @@
+name: Publish PLiRA 0.4.1
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [master]
+
+permissions: {}
+
+jobs:
+  publish:
+    if: >-
+      github.repository == 'itesoro/plira' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.head_branch == 'master' &&
+      github.event.workflow_run.head_sha == github.sha &&
+      github.event.workflow_run.head_commit.message == 'Release PLiRA 0.4.1'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Fetch distributions tested by CI
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: distributions
+          path: dist
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+      - name: Publish the verified release and tag the same commit as latest
+        working-directory: dist
+        env:
+          COMMIT_MESSAGE: ${{ github.event.workflow_run.head_commit.message }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # Actions expressions compare strings case-insensitively.
+          test "$COMMIT_MESSAGE" = 'Release PLiRA 0.4.1'
+          repo="repos/$GITHUB_REPOSITORY"
+          tag=v0.4.1
+          wheel=plira-0.4.1-py3-none-any.whl
+          source=plira-0.4.1.tar.gz
+          test "$(gh api "$repo/git/ref/heads/master" --jq .object.sha)" = "$GITHUB_SHA"
+          test "$(gh api "$repo/git/matching-refs/tags/$tag" --jq length)" = 0
+          test "$(gh api "$repo/git/matching-refs/tags/latest" --jq length)" = 0
+          test "$(gh api "$repo/releases/latest" --jq .tag_name)" = v0.4.0
+          sha256sum "$wheel" "$source"
+          cat > notes.md <<'NOTES'
+          PLiRA minimizes linear and convex piecewise-linear costs on bounded variables. Use the [model comparison](https://github.com/itesoro/plira/tree/v0.4.1#which-models-work) to check whether your constraints fit.
+
+          - Compare supported and unsupported expressions, then try the [supplier](https://github.com/itesoro/plira/tree/v0.4.1#meet-a-target-at-minimum-cost) and [hedged order](https://github.com/itesoro/plira/tree/v0.4.1#size-two-hedged-orders) examples.
+          - Compilation errors identify conflicting subtotals and distinguish limits from penalties.
+          - If your install command reads `master/latest.txt`, switch to the [archive of the latest tag](https://github.com/itesoro/plira/tree/v0.4.1#install) or pin this version below. Existing wheel URLs remain valid.
+          - [Continuous tolerances](https://github.com/itesoro/plira/blob/v0.4.1/docs/usage-guide.md#continuous-tolerances) are expressed in model units. The API no longer promises a specific rounding threshold. The numerical algorithm is unchanged.
+
+          ## Install this version
+
+          ```sh
+          uv add --raw https://github.com/itesoro/plira/archive/v0.4.1.zip
+          ```
+
+          [API reference](https://github.com/itesoro/plira/blob/v0.4.1/docs/api-reference.md) · [Usage guide](https://github.com/itesoro/plira/blob/v0.4.1/docs/usage-guide.md) · [Benchmarks](https://github.com/itesoro/plira/blob/v0.4.1/docs/benchmarks.md)
+          NOTES
+          gh release create "$tag" "$wheel" "$source" --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --title "PLiRA 0.4.1" --notes-file notes.md --draft
+          id=$(gh api "$repo/releases" --jq '.[] | select(.tag_name == "v0.4.1" and .draft) | .id')
+          [[ "$id" =~ ^[0-9]+$ ]]
+          draft=$(gh api "$repo/releases/$id")
+          jq -e --arg sha "$GITHUB_SHA" --arg tag "$tag" \
+            '.draft and .target_commitish == $sha and .tag_name == $tag and (.assets | length == 2)' \
+            <<< "$draft"
+          for file in "$wheel" "$source"; do
+            digest="sha256:$(sha256sum "$file" | cut -d ' ' -f1)"
+            jq -e --arg name "$file" --arg digest "$digest" \
+              'any(.assets[]; .name == $name and .state == "uploaded" and .digest == $digest)' \
+              <<< "$draft"
+          done
+          test "$(gh api "$repo/git/ref/heads/master" --jq .object.sha)" = "$GITHUB_SHA"
+          gh api --method PATCH "$repo/releases/$id" -F draft=false --jq .html_url
+          gh api "$repo/releases/latest" | jq -e \
+            '.immutable and (.draft | not) and (.prerelease | not) and .tag_name == "v0.4.1"'
+          test "$(gh api "$repo/commits/$tag" --jq .sha)" = "$GITHUB_SHA"
+          gh api --method POST "$repo/git/refs" -f ref=refs/tags/latest -f sha="$GITHUB_SHA"
+          test "$(gh api "$repo/git/ref/tags/latest" --jq .object.sha)" = "$GITHUB_SHA"

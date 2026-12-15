@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "plira"
-version = "0.4.0"
-description = "Python solver for repeated linear and convex piecewise-linear optimization with one shared sum."
+version = "0.4.1"
+description = "Python solver for linear and convex piecewise-linear costs on bounded variables linked by one sum."
 requires-python = ">=3.10"
 readme = "README.md"
 license = "MIT"
@@ -14,10 +14,10 @@ dependencies = ["numpy>=1.24", "numba>=0.60"]
 
 [project.urls]
 Repository = "https://github.com/itesoro/plira"
-"API reference" = "https://github.com/itesoro/plira/blob/master/API.md"
-Documentation = "https://github.com/itesoro/plira/blob/master/docs/usage.md"
+"API reference" = "https://github.com/itesoro/plira/blob/master/docs/api-reference.md"
+"Usage guide" = "https://github.com/itesoro/plira/blob/master/docs/usage-guide.md"
 Examples = "https://github.com/itesoro/plira/tree/master/examples"
-Issues = "https://github.com/itesoro/plira/issues"
+Benchmarks = "https://github.com/itesoro/plira/blob/master/docs/benchmarks.md"
 
 [project.optional-dependencies]
 test = ["pytest>=8", "scipy>=1.11", "coverage>=7.6", "mypy>=1.15"]

@@ -17,9 +17,9 @@ from plira import (
 
 def score(point, sign, t, lex):
     x, y, z, w = point
-    d = x - y + sign * (z + w)
+    d = x - y + sign*(z+w)
     first = abs(d - t) + max(0, 0.25 - x) + max(0, z - 1.5)
-    second = abs(w + 0.5) + 2 * abs(y - 1) - 0.5 * z
+    second = abs(w + 0.5) + 2*abs(y - 1) - 0.5*z
     return (first, second, w - x) if lex else first + second
 
 
@@ -30,10 +30,10 @@ def test_signed_subtotals_and_shared_budget_against_enumeration(sign, lex):
     m = Model()
     x, y, z, w = [m.variable(k, lb=-2, ub=2, integer=True) for k in "xyzw"]
     a, b, c, e, f, g, t = [m.parameter(k) for k in "abcefgt"]
-    total = x - y + sign * (z + w)
-    m.constraint(x - y >= a, -2 * (x - y) >= -2 * b, z + w >= c, z + w <= e, total >= f, total <= g)
+    total = x - y + sign*(z+w)
+    m.constraint(x - y >= a, -2 * (x-y) >= -2 * b, z + w >= c, z + w <= e, total >= f, total <= g)
     first = abs(total - t) + relu(0.25 - x) + relu(z - 1.5)
-    second = abs(w + 0.5) + 2 * abs(y - 1) - 0.5 * z
+    second = abs(w + 0.5) + 2*abs(y - 1) - 0.5*z
     if lex:
         m.minimize(first, second, w - x)
     else:
@@ -49,7 +49,7 @@ def test_signed_subtotals_and_shared_budget_against_enumeration(sign, lex):
         feasible = [
             (i, j, k, r)
             for i, j, k, r in grid
-            if lo <= i - j <= hi and low <= k + r <= high and floor <= i - j + sign * (k + r) <= cap
+            if lo <= i - j <= hi and low <= k + r <= high and floor <= i - j + sign*(k+r) <= cap
         ]
         if not feasible:
             with pytest.raises(SolveError) as err:
@@ -71,7 +71,7 @@ def test_continuous_subtotals_against_a_separate_linear_program():
     p = [m.parameter(f"p{i}") for i in range(6)]
     total = x[0] - x[1] - x[2] - x[3] + x[4] + x[5]
     m.constraint(x[0] - x[1] <= p[0], x[0] - x[1] >= p[1], x[2] + x[3] == p[2], total == p[3])
-    m.minimize(2 * abs(x[0] - p[4]) + relu(p[5] - x[3]) + x[1] - 0.3 * x[2] + 0.5 * x[5])
+    m.minimize(2*abs(x[0] - p[4]) + relu(p[5] - x[3]) + x[1] - 0.3*x[2] + 0.5*x[5])
     s = m.compile()
     cost = [0, 1, -0.3, 0, 0, 0.5, 2, 1]
     eq = np.array([[0, 0, 1, 1, 0, 0, 0, 0], [1, -1, -1, -1, 1, 1, 0, 0]])
@@ -94,7 +94,7 @@ def test_continuous_subtotals_against_a_separate_linear_program():
             b_ub=[upper, -lower, a, -a, -b],
             A_eq=eq,
             b_eq=rhs,
-            bounds=[(-2, 3)] * 6 + [(0, None)] * 2,
+            bounds=([(-2, 3)]*6 + [(0, None)]*2),
             method="highs",
         )
         if not ref.success:
@@ -106,9 +106,9 @@ def test_continuous_subtotals_against_a_separate_linear_program():
         np.testing.assert_allclose(eq[:, :6] @ result, rhs, rtol=0, atol=1e-10)
         value = (
             result[1]
-            - 0.3 * result[2]
-            + 0.5 * result[5]
-            + 2 * abs(result[0] - a)
+            - 0.3*result[2]
+            + 0.5*result[5]
+            + 2*abs(result[0] - a)
             + max(0, b - result[3])
         )
         assert value == pytest.approx(ref.fun, rel=0, abs=1e-10)

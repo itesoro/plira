@@ -32,7 +32,7 @@ def costs(point, parameter, descriptions):
     values = (a, b, c, a - b + c)
 
     def term(idx, weight, sign, kink, kind):
-        v = sign * values[idx] + parameter - kink
+        v = sign*values[idx] + parameter - kink
         return weight * (abs(v) if kind == 0 else max(0, v) if kind == 1 else v)
 
     return tuple(sum(term(*t) for t in items) for items in descriptions)
@@ -58,7 +58,7 @@ def test_sparse_objectives_against_brute_force(depth):
                 sign = rng.choice((-1, 1))
                 kink = rng.randrange(-8, 9) * 0.25
                 kind = rng.randrange(3)
-                arg = sign * terms[idx] + p - kink
+                arg = sign*terms[idx] + p - kink
                 obj += weight * (abs(arg) if kind == 0 else relu(arg) if kind == 1 else arg)
                 desc.append((idx, weight, sign, kink, kind))
             descriptions.append(desc)
@@ -114,7 +114,7 @@ def test_one_priority_per_variable_fills_the_earliest_variables_first():
     xs = [m.variable(f"x{i}", ub=4, integer=True) for i in range(n)]
     m.constraint(sum(xs) == 2 * n)
     m.minimize(*(-x for x in xs))
-    assert m.compile().solve()[tuple(xs)] == (4,) * (n // 2) + (0,) * (n // 2)
+    assert m.compile().solve()[tuple(xs)] == (4,)*(n // 2) + (0,)*(n // 2)
 
 
 def test_many_empty_levels():
@@ -149,7 +149,7 @@ def test_zero_priorities_preserve_the_optimum(step):
         a, b, c, d = [m.variable(k, lb=-3, ub=3, step=step) for k in "abcd"]
         m.constraint(a + b >= -2, a + b <= 1)
         cost = abs(a + b - c - p) + relu(a - p) + relu(p - b) + abs(d - p)
-        m.minimize(*([0] * before + [cost] + [0] * after))
+        m.minimize(*([0]*before + [cost] + [0]*after))
         return m.compile(), (a, b, c, d)
 
     scalar, variables = make(0, 0)

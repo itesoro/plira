@@ -60,7 +60,7 @@ class SolveError(ArithmeticError):
     def __init__(self, status: int, detail: str = "") -> None:
         self.status = status
         messages = {
-            INVALID: "invalid input, bounds, or weight",
+            INVALID: "nonfinite parameter, negative penalty weight, or required division by zero",
             INFEASIBLE: "infeasible constraints",
             UNSUPPORTED: "unsupported structure",
             NUMERICAL: "unsafe numerical range or accuracy",
@@ -128,7 +128,7 @@ class Workspace(NamedTuple):
 def buffer_size(program: Program) -> int:
     # At most two events per kink and one split at zero per coordinate.
     # Multiple priorities also need initial/final changes and a zero sentinel.
-    return 2 * (len(program.linear) + program.nhinges) + int(program.levels > 1)
+    return 2*(len(program.linear)+program.nhinges) + int(program.levels > 1)
 
 
 def workspace(program: Program) -> Workspace:

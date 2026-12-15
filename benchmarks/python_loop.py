@@ -61,7 +61,7 @@ def main():
         for run in runs[i % 3 :] + runs[: i % 3]:
             start = perf_counter_ns()
             run()
-            times[run].append((perf_counter_ns() - start) / COUNT / 1000)
+            times[run].append((perf_counter_ns()-start) / COUNT / 1000)
     for run, samples in times.items():
         us = median(samples)
         print(f"{run.__name__:10s} {us:.2f} us/call, {1e6 / us:,.0f} calls/s")

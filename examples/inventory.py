@@ -20,7 +20,7 @@ def build(margins, *, integer=True):
         high = model.parameter(f"high_{i}")
         quantity = model.variable(f"ship_{i}", ub=high, integer=integer)
         # Only the high-demand outcome sells units beyond the low forecast.
-        expected_sales = quantity - 0.5 * pla.relu(quantity - low)
+        expected_sales = quantity - 0.5*pla.relu(quantity - low)
         profit += margin * expected_sales
         shipments.append(quantity)
     model.constraint(sum(shipments) <= stock)
@@ -30,7 +30,8 @@ def build(margins, *, integer=True):
 
 if __name__ == "__main__":
     # Margins stay fixed. Stock and demand forecasts can change on each call.
-    # A earns $6 per sale and can sell 3 or 9 units. B earns $4 and can sell 5 or 8.
+    # Margins per sale are $6 at A and $4 at B.
+    # Demand is 3 or 9 units at A and 5 or 8 at B.
     model, shipments = build([6, 4])
     solver = model.compile()
     forecast = dict(low_0=3, high_0=9, low_1=5, high_1=8)

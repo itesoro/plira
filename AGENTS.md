@@ -1,6 +1,6 @@
-# PLiRA
+# Agent instructions
 
-[API.md](API.md) defines the public contract.
+[API reference](docs/api-reference.md) defines the public contract.
 Do not change it without an explicit request from a maintainer.
 
 Test only through the public API.

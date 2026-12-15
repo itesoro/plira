@@ -16,10 +16,10 @@ BATCHES = 12
 
 def cvxpy(margins, integer):
     # One vector parameter update and one solve per product.
-    data = cp.Parameter(1 + 2 * len(margins))
+    data = cp.Parameter(1 + 2*len(margins))
     stock, low, high = data[0], data[1::2], data[2::2]
     shipments = cp.Variable(len(margins), integer=integer)
-    sales = shipments - 0.5 * cp.pos(shipments - low)
+    sales = shipments - 0.5*cp.pos(shipments - low)
     limits = [shipments >= 0, shipments <= high, cp.sum(shipments) <= stock]
     problem = cp.Problem(cp.Maximize(np.array(margins) @ sales), limits)
     options = dict(solver=cp.HIGHS, threads=1) if integer else dict(solver=cp.CLARABEL)
@@ -37,7 +37,7 @@ def expected_shipments(margins, row):
     stock, *forecasts = row
     tiers = []
     for i, margin in enumerate(margins):
-        low, high = forecasts[2 * i : 2 * i + 2]
+        low, high = forecasts[2*i : 2*i + 2]
         tiers.extend([(margin, i, low), (margin / 2, i, high - low)])
     result = np.zeros(len(margins))
     for _, i, capacity in sorted(tiers, reverse=True):
@@ -79,7 +79,7 @@ def main():
         start = perf_counter_ns()
         solve = build(MARGINS, integer)
         solve(values[0])
-        elapsed = (perf_counter_ns() - start) / 1e6
+        elapsed = (perf_counter_ns()-start) / 1e6
         print(f"{label} build + first call: {elapsed:.2f} ms", flush=True)
         runs[label] = solve, values, []
 
@@ -97,7 +97,7 @@ def main():
             start = perf_counter_ns()
             for params in values:
                 solve(params)
-            samples.append((perf_counter_ns() - start) / ROWS / 1000)
+            samples.append((perf_counter_ns()-start) / ROWS / 1000)
     print(f"Median of {BATCHES} batches of {ROWS} calls (us per call)")
     for label, (_, _, samples) in runs.items():
         print(f"{label}: {median(samples):.2f}", flush=True)

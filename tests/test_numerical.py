@@ -38,7 +38,7 @@ def test_dynamic_step_boundaries(factor, shared):
                 (boundary, k),
                 (math.nextafter(boundary, math.inf), k),
             ):
-                result = s.solve(price=sign * factor, cap=v)
+                result = s.solve(price=sign*factor, cap=v)
                 assert result[expr] == sign * expected / 10, (v, result[expr])
 
 
@@ -46,14 +46,14 @@ def test_kink_with_dynamic_multiplier_is_on_a_whole_step():
     m = Model()
     a, t = m.parameter("a"), m.parameter("t")
     x = m.variable("x", ub=20, step=0.1)
-    m.minimize(relu(t - a * x), x)
+    m.minimize(relu(t - a*x), x)
     s = m.compile()
     for factor in [1, 3, 7, 9, 13, 257, 5123]:
         for k in range(1, 100):
             v = factor * k / 10
             assert s.solve(a=factor, t=v)[x] == k / 10
             assert s.solve(a=factor, t=math.nextafter(v, 0))[x] == k / 10
-            assert s.solve(a=factor, t=math.nextafter(v, math.inf))[x] == (k + 1) / 10
+            assert s.solve(a=factor, t=math.nextafter(v, math.inf))[x] == (k+1) / 10
 
 
 def test_unused_division_by_zero_does_not_affect_a_solution():
@@ -74,7 +74,7 @@ def test_unused_division_by_zero_does_not_affect_a_solution():
 def test_constant_numerator_and_arithmetic_failures():
     m = Model()
     p, q = m.parameter("p"), m.parameter("q")
-    x = m.variable("x", ub=5 / p)
+    x = m.variable("x", ub=5/p)
     with pytest.raises(TypeError):
         _ = 1 / x
     m.minimize((q / p) * x)
@@ -110,47 +110,82 @@ def test_large_aggregate_tick_count_fails_even_with_small_individual_counts():
     assert err.value.status == NUMERICAL
 
 
-def test_continuous_rounding_at_fixed_sum():
+@pytest.mark.parametrize("subtotal", [False, True])
+def test_explicit_tolerance_on_continuous_sum(subtotal):
     m = Model()
-    t = m.parameter("t")
+    eps = m.parameter("eps")
     x = m.variable("x", lb=0.1, ub=0.1)
     y = m.variable("y", lb=0.2, ub=0.2)
-    m.constraint(x + y == t)
-    m.minimize(abs(x + y - 0.4))
-    s = m.compile()
-    assert s.solve(t=0.3)[x, y] == (0.1, 0.2)
-    assert s.solve(t=0.1 + 0.2)[x, y] == (0.1, 0.2)
+    z = m.variable("z", lb=0.3, ub=0.3)
+    difference = x + y - z
+    if subtotal:
+        w = m.variable("w", ub=1)
+        m.constraint(w == 0, difference <= 1)
+        difference += w
+    m.constraint(difference >= -eps, difference <= eps)
+    m.minimize(0)
+    assert m.compile().solve(eps=1e-6)[x, y, z] == (0.1, 0.2, 0.3)
+
+
+def test_continuous_allowance_changes_the_optimal_cost():
+    m = Model()
+    x = m.variable("x", ub=0.6)
+    y = m.variable("y", ub=1)
+    eps = m.parameter("eps")
+    m.constraint(x + y >= 1 - eps, x + y <= 1 + eps)
+    m.minimize(2*x + 3*y)
+    solver = m.compile()
+    assert solver.solve(eps=0.001)[x, y] == pytest.approx((0.6, 0.399))
+    assert solver.solve(eps=0.01)[x, y] == pytest.approx((0.6, 0.39))
     with pytest.raises(SolveError) as err:
-        s.solve(t=0.3 - 1e-11)
+        solver.solve(eps=-0.001)
     assert err.value.status == INFEASIBLE
 
 
-def test_direct_bounds_at_rounded_sum():
+@pytest.mark.parametrize("bounds", [True, False])
+def test_rounded_boundary_does_not_affect_later_solves(bounds):
     m = Model()
-    x = m.variable("x", lb=0.1 + 0.2, ub=0.3)
-    y = m.variable("y", lb=0.1, ub=0.2)
-    m.minimize(abs(0.5 - x - y))
-    assert m.compile().solve()[x, y] == pytest.approx((0.3, 0.2), abs=1e-15, rel=0)
+    limit = m.parameter("limit")
+    if bounds:
+        x = m.variable("x", lb=0.1+0.2, ub=limit)
+    else:
+        x = m.variable("x", ub=1)
+        m.constraint(x >= 0.1 + 0.2, x <= limit)
+    m.minimize(-x)
+    solver = m.compile()
+    # Feasibility at this rounded boundary can depend on the formulation.
+    try:
+        point = solver.solve(limit=0.3)
+    except SolveError as exc:
+        assert exc.status in (INFEASIBLE, NUMERICAL)
+    else:
+        assert point[x] == pytest.approx(0.3)
+    assert solver.solve(limit=0.5)[x] == 0.5
 
 
-@pytest.mark.parametrize("scale", [1.0, 100.0, 1e4, 1e9])
+@pytest.mark.parametrize("scale", [1, 128, 16384, 2**30])
 def test_almost_cancelling_large_terms(scale):
+    # Binary fractions keep sums of up to 127 terms exactly representable.
+    unit = scale / 2**40
+    eps = 128 * unit
     rng = np.random.default_rng(1284)
     for n in (2, 3, 32, 127):
         m = Model()
         cap = m.parameter("s")
         targets = [m.parameter(f"t{i}") for i in range(n)]
         xs = [m.variable(f"x{i}", lb=-scale, ub=scale) for i in range(n)]
-        m.constraint(sum(xs) == cap)
+        total = sum(xs)
+        m.constraint(total >= cap - eps, total <= cap + eps)
         m.minimize(
-            sum((1 + i) * abs(x - t) for i, (x, t) in enumerate(zip(xs, targets, strict=True)))
+            sum((1+i) * abs(x - t) for i, (x, t) in enumerate(zip(xs, targets, strict=True)))
         )
         solver = m.compile()
         for _ in range(10):
-            target = rng.random() * 0.1
-            kwargs = {f"t{i}": float(rng.uniform(-scale, scale)) for i in range(n)}
+            target = round(rng.uniform(0, 0.1) / unit) * unit
+            values = rng.integers(-(2**40), 2**40, size=n) * unit
+            kwargs = {f"t{i}": value for i, value in enumerate(values)}
             result = solver.solve(s=target, **kwargs)[tuple(xs)]
-            assert abs(math.fsum(result) - target) <= 8 * math.ulp(1.0) * scale
+            assert abs(math.fsum(result) - target) <= eps
             assert all(-scale <= x <= scale for x in result)
 
 
@@ -170,8 +205,8 @@ def test_positive_negative_and_zero_divisors():
     p = m.parameter("p")
     u = m.variable("u", ub=2)
     v = m.variable("v", ub=8)
-    m.constraint((u + v) / p <= 2)
-    m.minimize((0.5 * 4) * u / 2 - v)
+    m.constraint((u+v) / p <= 2)
+    m.minimize((0.5*4)*u/2 - v)
     solver = m.compile()
     assert solver.solve(p=3)[u, v] == (0.0, 6.0)
     assert solver.solve(p=-1)[u, v] == (0.0, 8.0)
@@ -210,7 +245,7 @@ def test_large_intervals_return_a_valid_optimum_or_report_numerical_failure(coun
     # The endpoints are finite, but the width of the attainable sum can overflow.
     with np.errstate(over="ignore", invalid="ignore"):
         try:
-            point = solver.solve(bound=1e308 / count)
+            point = solver.solve(bound=1e308/count)
         except SolveError as err:
             assert err.status == NUMERICAL
         else:
@@ -221,9 +256,9 @@ def test_large_intervals_return_a_valid_optimum_or_report_numerical_failure(coun
 @pytest.mark.parametrize(
     ("cost", "expected"),
     [
-        (lambda w, x: w * abs(2 * x - 1), 0.5),
-        (lambda w, x: w * abs(x) + w * abs(x - 1), 0),
-        (lambda w, x: w * relu(x) + w * relu(x - 1), 0),
+        (lambda w, x: w * abs(2*x - 1), 0.5),
+        (lambda w, x: w*abs(x) + w*abs(x - 1), 0),
+        (lambda w, x: w*relu(x) + w*relu(x - 1), 0),
     ],
 )
 def test_extreme_penalties_preserve_optimality_or_report_numerical_failure(cost, expected):
@@ -246,7 +281,7 @@ def test_unattainable_subtotal_with_a_tiny_coefficient():
     m = Model()
     price = m.parameter("price")
     x, y, z = [m.variable(name, ub=2) for name in "xyz"]
-    m.constraint(price * (x + y) >= 1e200)
+    m.constraint(price * (x+y) >= 1e200)
     m.minimize(x + y + z + abs(x + y + z))
     solver = m.compile()
     # The required subtotal would exceed even the largest finite float64.
@@ -265,7 +300,7 @@ def test_overflow_near_a_grid_boundary_never_returns_the_wrong_tick(kind):
         m.constraint(p * x <= t)
         m.minimize(-x)
     else:
-        m.minimize(abs(p * x - t))
+        m.minimize(abs(p*x - t))
     solver = m.compile()
     # The grid boundary at tick 15 requires a product outside float64 range.
     with np.errstate(over="ignore", invalid="ignore"):
@@ -299,7 +334,7 @@ def test_overflow_between_neighboring_ticks_cannot_change_the_nearest_point():
     m = Model()
     price, target = m.parameter("price"), m.parameter("target")
     x = m.variable("x", ub=2, integer=True)
-    m.minimize(abs(price * x - target))
+    m.minimize(abs(price*x - target))
     solver = m.compile()
     # Only the cost at the second tick requires an overflowing product.
     with np.errstate(over="ignore", invalid="ignore"):

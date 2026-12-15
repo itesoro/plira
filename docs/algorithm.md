@@ -1,16 +1,17 @@
-# Minimizing convex piecewise-linear costs
+# Algorithm
 
 PLiRA sorts intervals by the cost of one additional unit.
-The [structure check](API.md#supported-models) ensures that a single ordering suffices once the lower and upper bounds of each group have been applied.
+The [structure check](api-reference.md#supported-models) ensures that a single ordering suffices once the lower and upper bounds of each group have been applied.
 
 ## What the compiler checks
 
 Let `qᵢ = xᵢ` for a continuous variable and `qᵢ = xᵢ / stepᵢ` for a discrete variable.
-After substitution of the fixed parameters, each objective must be a sum of costs on individual coordinates and a cost on one shared signed sum.
+An integer variable has step 1.
+After substitution of the fixed parameters, each objective must be a sum of costs on individual coordinates and a cost on one shared sum, such as `x + y - z`.
 
 ```text
-minimize lexicographically   F₁, F₂, …, Fₚ
-Fⱼ = Σ fᵢⱼ(qᵢ) + gⱼ(z)
+minimize lexicographically   F_1, F_2, …, F_P
+F_j = Σ f_ij(qᵢ) + g_j(z)
 z  = Σ sᵢ qᵢ,   sᵢ ∈ {-1, 0, 1}
 
 lᵢ ≤ qᵢ ≤ uᵢ
@@ -118,7 +119,7 @@ The same exchange argument proves optimality for the full sum.
 An exchange between distinct cost vectors improves the first differing objective while preserving every earlier one.
 In the discrete case, all interval lengths and the remaining volume are integers, so the last allocation is integral too.
 This argument assumes exact arithmetic.
-The [numerical limits](API.md#numerical-limits) describe the effects of float64.
+The [numerical limits](api-reference.md#numerical-limits) describe the effects of float64.
 
 ## Cost of one solve
 
@@ -142,5 +143,5 @@ Each solution retains its own parameter and variable values.
 
 These bounds cover one warmed-up solve.
 Preparing all variants and checking expanded expressions in Python have separate costs.
-The [inventory example](examples/inventory.py) takes two forecasts per store and one stock level.
+The [inventory example](../examples/inventory.py) takes two forecasts per store and one stock level.
 A model with a separate input for every pair of stores would already take quadratic time to read those inputs.

@@ -23,7 +23,7 @@ def make_allocation(n, integer):
     # Permute the variables in the objective to exercise event sorting too.
     # All marginal costs before 3 are negative and all those after 3 are positive.
     indices = rng.permutation(n)
-    m.minimize(sum((1 + i / n) * abs(xs[i] - 3.0) + 0.25 * pla.relu(xs[i] - 4.75) for i in indices))
+    m.minimize(sum((1 + i/n)*abs(xs[i] - 3.0) + 0.25*pla.relu(xs[i] - 4.75) for i in indices))
     return m, tuple(xs), {"cap": 3 * n}, (3,) * n
 
 
@@ -32,7 +32,7 @@ def make_priorities(n):
     xs = [m.variable(f"x{i}", ub=4, integer=True) for i in range(n)]
     m.constraint(sum(xs) == 2 * n)
     m.minimize(*(-x for x in xs))
-    expected = (4,) * (n // 2) + (2,) * (n % 2) + (0,) * (n // 2)
+    expected = (4,)*(n // 2) + (2,)*(n % 2) + (0,)*(n // 2)
     return m, tuple(xs), {}, expected
 
 
@@ -40,7 +40,7 @@ def measure(label, case, repeats):
     model, keys, params, expected = case
     start = perf_counter_ns()
     solver = model.compile()
-    compilation = (perf_counter_ns() - start) * 1.0e-6
+    compilation = (perf_counter_ns()-start) * 1.0e-6
 
     def run(count):
         start = perf_counter_ns()

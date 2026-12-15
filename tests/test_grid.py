@@ -18,8 +18,8 @@ def grid(step, k):
 def test_predecessor_and_successor_of_integer_endpoints(step):
     m = Model()
     cap = m.parameter("cap")
-    x = m.variable("x", lb=-10000 * step, ub=cap, step=step)
-    y = m.variable("y", lb=cap, ub=10000 * step, step=step)
+    x = m.variable("x", lb=-10000*step, ub=cap, step=step)
+    y = m.variable("y", lb=cap, ub=10000*step, step=step)
     m.minimize(y - x)
     s = m.compile()
     for i in [-999, -41, -3, -1, 0, 1, 3, 7, 9, 13, 57, 120, 501, 1003]:
@@ -33,8 +33,8 @@ def test_predecessor_and_successor_of_integer_endpoints(step):
 def test_equality_on_grid(step):
     m = Model()
     p = m.parameter("p")
-    x = m.variable("x", lb=-100 * step, ub=100 * step, step=step)
-    y = m.variable("y", lb=-100 * step, ub=100 * step, step=step)
+    x = m.variable("x", lb=-100*step, ub=100*step, step=step)
+    y = m.variable("y", lb=-100*step, ub=100*step, step=step)
     m.constraint(x + y == p)
     m.minimize(abs(x) + abs(y))
     s = m.compile()
@@ -77,7 +77,7 @@ def test_grid_allocation_matches_the_integer_formula(step):
     budget, reserved = m.parameter("budget"), m.parameter("reserved")
     cap_a, cap_b = m.parameter("a"), m.parameter("b")
     active = m.parameter("active")
-    x = m.variable("x", ub=active * cap_a, step=step)
+    x = m.variable("x", ub=active*cap_a, step=step)
     y = m.variable("y", ub=cap_b, step=step)
     m.constraint(reserved + x + y <= budget)
     m.minimize(-x, -y)
@@ -107,7 +107,7 @@ def test_small_offset_survives_cancellation_of_much_larger_terms():
     m.constraint(a + x - b + a <= 0)
     m.minimize(-x)
     s = m.compile()
-    assert s.solve(a=2**40, b=2**41 + 0.5)[x] == 0.5
+    assert s.solve(a=2**40, b=(2**41 + 0.5))[x] == 0.5
     m = Model()
     a = m.parameter("a")
     b = m.parameter("b")
@@ -123,7 +123,7 @@ def test_reuse_solver_across_small_and_large_tick_counts():
     x = m.variable("x", ub=limit, step=1.0e-6)
     y = m.variable("y", ub=limit, step=1.0e-6)
     m.constraint(x + y <= limit)
-    m.minimize(2 * relu(limit - x) + abs(limit - y))
+    m.minimize(2*relu(limit - x) + abs(limit - y))
     s = m.compile()
     for v in (1, 100, 1_000_000, 100_000_000):
         assert s.solve(limit=v)[x, y] == (v, 0)
@@ -144,11 +144,11 @@ def test_breakpoint_at_fractional_and_exact_negative_ticks(slope):
     m = Model()
     t = m.parameter("t")
     x = m.variable("x", lb=-15.0, ub=15.0, integer=True)
-    m.minimize(abs(slope * x - t))
+    m.minimize(abs(slope*x - t))
     solver = m.compile()
     for v in np.arange(-12, 12, 0.125):
         got = solver.solve(t=v)[x]
-        assert abs(slope * got - v) == min(abs(slope * k - v) for k in range(-15, 16))
+        assert abs(slope*got - v) == min(abs(slope*k - v) for k in range(-15, 16))
 
 
 @pytest.mark.parametrize("factor", [1, 3, 7, 9, 13, 257])
@@ -159,7 +159,7 @@ def test_constant_multiplier_and_step_have_a_common_decimal_boundary(factor):
     m.constraint(factor * x <= cap)
     m.minimize(-x)
     s = m.compile()
-    assert s.solve(cap=factor / 10.0)[x] == 0.1
+    assert s.solve(cap=factor/10.0)[x] == 0.1
     assert s.solve(cap=math.nextafter(factor / 10.0, 0.0))[x] == 0.0
 
 

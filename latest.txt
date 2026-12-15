@@ -1,1 +1,0 @@
-plira @ https://github.com/itesoro/plira/releases/download/v0.4.0/plira-0.4.0-py3-none-any.whl#sha256=09d0470889a6d95f46993df73e142f3e1c750dd365205119b11a0f4c6542c37e

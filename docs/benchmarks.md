@@ -1,9 +1,9 @@
-# Solve times from Python
+# Benchmarks
 
 ## Comparison with CVXPY
 
 How much time does it take to allocate one more product after building the model?
-The [comparison](compare.py) splits a warehouse's stock of one product among four stores.
+The [comparison](../benchmarks/compare.py) splits a warehouse's stock of one product among four stores.
 Each product has its own stock and demand forecasts. No constraints link different products.
 
 Each store has two equally likely demand levels.
@@ -56,12 +56,12 @@ Each run reports the median of 12 batch means for 256 products per batch.
 The four models rotate through all four timing positions equally often.
 We ran the pair of commands three times with a fresh cache directory for each pair, pinning each process to one logical CPU with `taskset` on Linux.
 The table reports the median of the six runs for each model.
-The speedups in the README use the unrounded medians (5,956.77 / 18.385 and 1,203.52 / 17.91, in microseconds).
+The speedups in the [README](../README.md#performance) use the unrounded medians (5,956.77 / 18.385 and 1,203.52 / 17.91, in microseconds).
 PLiRA's integer times ranged from 16.7 to 23.2 µs and CVXPY with HiGHS ranged from 5.75 to 6.16 ms.
 
 ## Changing inputs
 
-Run `python benchmarks/python_loop.py` for a breakdown of the Python overhead in the [four-store integer model](python_loop.py).
+Run `python benchmarks/python_loop.py` for a breakdown of the Python overhead in the [four-store integer model](../benchmarks/python_loop.py).
 
 | Work included per iteration | Median time |
 | --- | ---: |
@@ -79,7 +79,7 @@ python benchmarks/scaling.py
 python benchmarks/scaling.py --sizes 2 32 512 --repeats 5
 ```
 
-The [scaling benchmark](scaling.py) times `solver.solve(**params)[keys]` in a Python loop with fixed inputs.
+The [scaling benchmark](../benchmarks/scaling.py) times `solver.solve(**params)[keys]` in a Python loop with fixed inputs.
 Each iteration includes reading all variables in model units.
 The script reports model compilation time separately.
 
@@ -97,4 +97,4 @@ The table gives the median of 11 batch means for each model.
 | 8,192 | 6.61 ms | 6.53 ms | 7.46 ms |
 | 32,768 | 20.32 ms | 27.85 ms | 32.05 ms |
 
-See the [algorithm analysis](../ALGORITHM.md#cost-of-one-solve) for the complexity bound and its assumptions.
+See the [algorithm analysis](algorithm.md#cost-of-one-solve) for the complexity bound and its assumptions.

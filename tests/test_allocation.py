@@ -14,7 +14,7 @@ def schedule(n, step):
     free = m.parameter("free")
     enabled = [m.parameter(f"enabled_{i}") for i in range(n)]
     slots = [m.parameter(f"slots_{i}") for i in range(n)]
-    jobs = tuple(m.variable(f"x{i}", ub=enabled[i] * slots[i], step=step) for i in range(n))
+    jobs = tuple(m.variable(f"x{i}", ub=enabled[i]*slots[i], step=step) for i in range(n))
     # Two racks have separate power limits. Only work above the free quota needs cooling.
     m.constraint(sum(jobs) <= queued)
     m.constraint(sum(jobs[::2]) <= m.parameter("even"), sum(jobs[1::2]) <= m.parameter("odd"))
@@ -34,7 +34,7 @@ def test_disjoint_capacity_limits_and_costs_by_exhaustive_search():
             even, odd, queued, free = (rng.randrange(n) for n in (10, 10, 15, 5))
             params = {f"slots_{i}": limit / 4 for i, limit in enumerate(limits)}
             counts = solver.solve(
-                **params, even=even / 4, odd=odd / 4, queued=queued / 4, free=free / 4
+                **params, even=even/4, odd=odd/4, queued=queued/4, free=free/4
             )[jobs]
             feasible = {
                 tuple(k / 4 for k in row): (-sum(row), sum(max(0, k - free) for k in row))

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from fractions import Fraction
 from typing import TypeAlias
@@ -122,7 +122,8 @@ def _rows(model: Model, tape: Tape, refs: list[int], bounds: Bounds) -> tuple[li
                     lower, _ = bounds[i]
                     if not tape.fixed(lower) or tape.values[lower] < 0:
                         raise ValueError(
-                            "robust rows require constant nonnegative variable lower bounds"
+                            "robust constraints require a constant nonnegative lower bound "
+                            f"for {model._variables[i]!r}"
                         )
                     worst = tape.apply(op.POS, value)
                     if worst:
@@ -176,9 +177,8 @@ def _signature(
             key = factor
             signs[i] = 1
         if common is not None and key != common:
-            raise op.UnsupportedModel(
-                f"unequal coefficient magnitudes after step scaling in {name}"
-            )
+            scaled = " after step scaling" if any(units[k] != 1 for k in coefficients) else ""
+            raise op.UnsupportedModel(f"unequal coefficient magnitudes{scaled} in {name}")
         common = key
     assert common is not None
     first = signs[min(signs)]
@@ -188,8 +188,8 @@ def _signature(
     return signs, common
 
 
-def _format_direction(signs: dict[int, int], names: list[str]) -> str:
-    return " ".join(("+" if signs[i] == 1 else "-") + names[i] for i in sorted(signs))
+def _format_variables(indices: Iterable[int], names: list[str]) -> str:
+    return ", ".join(repr(names[i]) for i in sorted(indices))
 
 
 def _certify(
@@ -198,13 +198,14 @@ def _certify(
     """Recognize one shared sum plus bounds on disjoint parts of that sum."""
     n = len(model._variables)
     directions = {}
+    kind = {op.HARD: "constraint", op.ABS: "abs penalty", op.HINGE: "relu penalty"}
     for j, row in enumerate(rows):
         if len(row.coefficients) < 2:
             continue
-        name = f"row {j + 1} ({', '.join(model._variables[i] for i in row.coefficients)})"
+        name = f"{kind[row.kind]} on ({_format_variables(row.coefficients, model._variables)})"
         row_signs, coef = _signature(row.coefficients, units, tape, name)
         if len({bool(discrete[i]) for i in row_signs}) > 1:
-            raise op.UnsupportedModel(f"mixed integer and continuous variables in {name}")
+            raise op.UnsupportedModel(f"mixed discrete and continuous variables in {name}")
         directions[j] = row_signs, coef
 
     direction = max((d for d, _ in directions.values()), key=len, default={})
@@ -225,19 +226,40 @@ def _certify(
         # A hard bound on a subtotal clips its ordered list of marginal costs.
         # Overlapping subsets or extra penalties would require another algorithm.
         subset = frozenset(d)
-        orientation = direction.get(min(d), 0)
-        if (
-            rows[j].kind != op.HARD
-            or not orientation
-            or any(direction.get(i) != orientation * v for i, v in d.items())
-            or (subset not in subtotals and any(groups[i] >= 0 for i in d))
-        ):
-            names = model._variables
+        names = model._variables
+        if not d.keys() <= direction.keys():
+            if rows[j].kind != op.HARD:
+                raise op.UnsupportedModel(
+                    "a multivariable penalty must use the full shared sum. "
+                    f"Its variables ({_format_variables(d, names)}) do not cover "
+                    f"({_format_variables(direction, names)})"
+                )
             raise op.UnsupportedModel(
-                "expected one shared signed sum, found "
-                f"{_format_direction(d, names)} and {_format_direction(direction, names)} "
-                f"in row {j + 1}"
+                "no constraint or penalty contains all variables from "
+                f"({_format_variables(direction, names)}) and ({_format_variables(d, names)})"
             )
+        first = min(d)
+        orientation = direction[first]
+        for i, sign in d.items():
+            if direction[i] != orientation * sign:
+                raise op.UnsupportedModel(
+                    f"{names[first]!r} and {names[i]!r} "
+                    "are added in one sum and subtracted in another"
+                )
+        if rows[j].kind != op.HARD:
+            raise op.UnsupportedModel(
+                f"the subtotal ({_format_variables(d, names)}) can have limits. "
+                "A multivariable penalty must use the full sum over "
+                f"({_format_variables(direction, names)})"
+            )
+        if subset not in subtotals:
+            for i in d:
+                if groups[i] >= 0:
+                    previous = next(s for s in subtotals if i in s)
+                    raise op.UnsupportedModel(
+                        f"subtotals ({_format_variables(previous, names)}) and "
+                        f"({_format_variables(d, names)}) overlap at {names[i]!r}"
+                    )
         group = subtotals.setdefault(subset, len(subtotals))
         for i in d:
             groups[i] = group

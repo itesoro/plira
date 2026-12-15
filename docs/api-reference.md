@@ -1,8 +1,12 @@
-# PLiRA public contract
+# API reference
 
-PLiRA minimizes convex piecewise-linear costs on bounded continuous variables and integer grids.
-The variables may share one signed sum with bounds on disjoint subtotals.
-The public interface is available through `import plira as pla`.
+This document defines the public contract of PLiRA.
+Use `import plira as pla` in Python.
+See the [Usage guide](usage-guide.md) for worked examples and the [Algorithm](algorithm.md) for the reasoning behind the [model restrictions](#supported-models).
+
+PLiRA minimizes linear and convex piecewise-linear costs on bounded variables.
+Variables may be continuous, integer or restricted to a fixed step such as 0.25.
+They can share one sum, such as `x + y - z`, with bounds on disjoint subtotals.
 
 A model describes a family of problems.
 Decisions are variables chosen by the solver.
@@ -223,7 +227,7 @@ The remaining objectives require `x + y = 4` and then minimize `x + z`, so all f
 >>> m = pla.Model()
 >>> switch = m.parameter("switch")
 >>> x, y, z = [m.variable(name, ub=5, integer=True) for name in "xyz"]
->>> m.minimize(abs(x + y - 4) + switch * abs(y + z - 2), x + z)
+>>> m.minimize(abs(x + y - 4) + switch*abs(y + z - 2), x + z)
 >>> try:
 ...     m.compile()
 ... except pla.UnsupportedModel:
@@ -241,7 +245,7 @@ All unfixed input values still require validation, including unused ones.
 
 A zero factor fixed at compilation eliminates its term before checking its required divisors.
 A weight supplied at solve time cannot disable validation of a divisor in the compiled model.
-For example, consider `gate * abs(x / p - 2) - x` with `0 <= x <= 5`.
+For example, consider `gate*abs(x/p - 2) - x` with `0 <= x <= 5`.
 
 | Call | Outcome |
 | --- | --- |
@@ -382,17 +386,17 @@ PLiRA cannot recover the operands of an already rounded Python expression.
 
 ### Continuous values
 
-Use scale-relative tolerance for continuous feasibility.
-For bounds compared in one coordinate, the tolerance is `8 * 2**-52 * max(abs(lower), abs(upper))`.
-For a signed sum, the scale includes the largest magnitude of a contributing term as well as the magnitude of the sum.
-There is no absolute tolerance floor.
-For example, `0.1 + 0.2` is compatible with a continuous equality to 0.3, while two variables bounded above by `1e-19` cannot reach `3e-19`.
+Continuous constraints use float64 arithmetic. Rounding can affect feasibility near a boundary, especially when terms nearly cancel.
+For example, `x + y == z` can be infeasible when the variables are fixed at 0.1, 0.2 and 0.3.
+If your application allows a deviation `eps`, specify it in model units with `m.constraint(x + y >= z - eps, x + y <= z + eps)`.
+Choose `eps` from your application requirements. Internal rounding checks may vary with the formulation.
+See [Continuous tolerances](usage-guide.md#continuous-tolerances) for an example.
 
 Adding and then subtracting the same large term must preserve a representable smaller residual.
 This includes multiplication or division by one and the positive branch of `pla.relu`.
 For example, when `a=2**50` and `b=0.07`, `(a + b) - a` as a model expression evaluates to 0.07.
 Other products, quotients and nearly equal costs are subject to float64 rounding.
-A feasibility tolerance never gives permission to exchange a higher-priority objective for a lower-priority one.
+Feasibility tolerances do not relax the priority order of the objectives.
 
 ## Complexity
 

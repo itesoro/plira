@@ -1,6 +1,7 @@
-# PLiRA usage guide
+# Usage guide
 
 Each example runs independently after [installing PLiRA](../README.md#install).
+The [API reference](api-reference.md) lists the supported expressions, constraints and exceptions.
 Two complete scripts show how to [split stock using demand forecasts](../examples/inventory.py) and [schedule lab time in 15-minute increments](../examples/lab_time.py).
 
 ## Priorities and costs
@@ -18,7 +19,7 @@ a = m.variable("a", ub=9, integer=True)
 b = m.variable("b", ub=9, integer=True)
 m.constraint(a + b <= stock)
 unfilled = pla.relu(5 - b)
-profit = 6 * a + 4 * b
+profit = 6*a + 4*b
 m.minimize(unfilled, -profit)
 
 solver = m.compile()
@@ -30,6 +31,32 @@ With eight units, five go to B and the other three go to A for the higher profit
 With only three units, all three go to B.
 Each objective breaks ties among the best solutions to the preceding objectives.
 No increase in profit can justify leaving another prepaid order unfilled.
+
+## Continuous tolerances
+
+A filling machine combines two ingredients to make a one-liter bottle.
+The first costs $2 per liter and only 0.60 liters are available. The second costs $3 per liter.
+The specification allows a deviation of 0.001 liters in either direction.
+Represent this allowance in the constraints, in liters.
+
+```python
+import plira as pla
+
+m = pla.Model()
+x = m.variable("x", ub=0.60)
+y = m.variable("y", ub=1)
+target = 1.0
+eps = 0.001
+m.constraint(x + y >= target - eps, x + y <= target + eps)
+m.minimize(2*x + 3*y)
+
+solution = m.compile().solve()
+print(round(solution[x], 3), round(solution[y], 3))  # 0.6 0.399
+```
+
+With positive costs, the cheapest fill is the permitted minimum of 0.999 liters.
+The choice of `eps` changes the feasible quantities. Choose it from the application requirements.
+[Float64 rounding](api-reference.md#continuous-values) can still affect comparisons near a boundary.
 
 ## Uncertain quantities
 
@@ -77,7 +104,8 @@ ab = m.parameter("ab")
 bc = m.parameter("bc")
 hours = m.parameter("hours")
 a, b, c = [m.variable(name, ub=3, integer=True) for name in "abc"]
-m.minimize(ab * abs(a + b - hours) + bc * abs(b + c - hours), -(a + b + c), -a, -b)
+deviation = ab*abs(a + b - hours) + bc*abs(b + c - hours)
+m.minimize(deviation, -(a + b + c), -a, -b)
 
 monday = m.compile(ab=1, bc=0)
 tuesday = m.compile(ab=0, bc=1)
@@ -90,4 +118,4 @@ Both schedules use seven workstation hours in total.
 
 Fixing a switch at zero removes its term before the structure check.
 Each solver keeps its own fixed inputs.
-Only pass names listed in `solver.parameters` to `solve`.
+Pass every name in `solver.parameters` to `solve` and omit all other names.

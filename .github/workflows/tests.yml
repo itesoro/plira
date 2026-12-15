@@ -23,26 +23,12 @@ jobs:
       - run: python -m pip install build twine
       - run: python -m build
       - run: python -m twine check --strict dist/*
-      - name: Pin the release wheel for uv and pip
-        working-directory: dist
-        shell: python
-        run: |
-          from hashlib import sha256
-          from pathlib import Path
-          import tomllib
-
-          version = tomllib.loads(Path("../pyproject.toml").read_text())["project"]["version"]
-          wheel = Path(f"plira-{version}-py3-none-any.whl")
-          url = f"https://github.com/itesoro/plira/releases/download/v{version}/{wheel.name}"
-          digest = sha256(wheel.read_bytes()).hexdigest()
-          Path("plira.txt").write_text(f"plira @ {url}#sha256={digest}\n")
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: distributions
           path: |
             dist/*.whl
             dist/*.tar.gz
-            dist/plira.txt
           if-no-files-found: error
 
   test:
@@ -68,7 +54,7 @@ jobs:
           python -m pip install "${wheel[0]}[test]"
       - name: Test the installed package with JIT
         run: |
-          cp -r API.md tests "$RUNNER_TEMP/"
+          cp -r docs tests "$RUNNER_TEMP/"
           cd "$RUNNER_TEMP"
           python -m pytest -q tests
       - name: Measure branch coverage in Python

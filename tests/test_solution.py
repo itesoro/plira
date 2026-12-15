@@ -44,7 +44,7 @@ def test_snapshot_includes_fixed_free_and_unused_parameters():
     unused = m.parameter("unused")
     x = m.variable("x", ub=cap, step=0.25)
     y = m.variable("y", ub=target)
-    objective = weight * abs(x - target) - y
+    objective = weight*abs(x - target) - y
     m.minimize(objective)
     solver = m.compile(weight=1.0)
     other = m.compile(target=1.25, weight=1, cap=2, unused=11)
@@ -126,9 +126,9 @@ def test_late_expression_allowed_but_late_symbols_are_rejected():
     q = m.parameter("q")
     y = m.variable("y", lb=q, ub=q)
     later = m.compile(q=7).solve(p=4)
-    expr = relu(abs(p - 3 * x) - 1) / 2
+    expr = relu(abs(p - 3*x) - 1) / 2
     for result in (first, early.solve(p=3)):
-        for key in (q, y, x + y, y - x, q * x, q + p, (p, y), (p - 3) * y, (p - 3) * q):
+        for key in (q, y, x + y, y - x, q * x, q + p, (p, y), (p-3) * y, (p-3) * q):
             with pytest.raises(ValueError):
                 result[key]
         assert result[x, expr, p + 1] == (3, 2.5, 4)
@@ -176,7 +176,7 @@ def test_query_matches_an_objective_with_a_pruned_scalar_term():
     quotient = 1 / p
     gate = m.parameter("gate")
     x = m.variable("x", ub=2)
-    objective = gate * quotient - x
+    objective = gate*quotient - x
     m.minimize(objective)
     solver = m.compile(gate=0)
     point = solver.solve(p=0)
@@ -184,7 +184,7 @@ def test_query_matches_an_objective_with_a_pruned_scalar_term():
     with pytest.raises(ZeroDivisionError):
         point[gate, quotient]
     with pytest.raises(ZeroDivisionError):
-        point[abs(x / p - 1)]
+        point[abs(x/p - 1)]
     assert point[objective] == -2.0
 
 
@@ -212,12 +212,12 @@ def test_independent_solvers_in_parallel():
 
     def run(worker):
         solver = solvers[worker]
-        return [solver.solve(target=i / 100) for i in range(worker, 100, 4)]
+        return [solver.solve(target=i/100) for i in range(worker, 100, 4)]
 
     with ThreadPoolExecutor(max_workers=4) as pool:
         batches = list(pool.map(run, range(4)))
     for i in range(100):
-        assert batches[i % 4][i // 4][x, y] == (i / 100, (100 - i) / 100)
+        assert batches[i % 4][i // 4][x, y] == (i / 100, (100-i) / 100)
 
 
 def test_query_returns_python_numbers_in_model_units():

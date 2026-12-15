@@ -1,4 +1,4 @@
-"""Exercise the examples and calling conventions published in API.md."""
+"""Exercise the examples and calling conventions published in the API reference."""
 
 import doctest
 import re
@@ -8,7 +8,8 @@ import pytest
 
 import plira as pla
 
-CONTRACT = (Path(__file__).resolve().parents[1] / "API.md").read_text(encoding="utf-8")
+API = Path(__file__).resolve().parents[1] / "docs" / "api-reference.md"
+CONTRACT = API.read_text(encoding="utf-8")
 
 
 def test_keyword_calls_and_defaults():
@@ -21,7 +22,7 @@ def test_keyword_calls_and_defaults():
     assert isinstance(x, pla.Expression)
     assert isinstance(limit, pla.Constraint)
     assert m.constraint(limit) is None
-    assert m.minimize(objective=pla.relu(x=cap - x) + pla.relu(x=cap - y)) is None
+    assert m.minimize(objective=(pla.relu(x=cap-x) + pla.relu(x=cap-y))) is None
     solver = m.compile()
     assert isinstance(solver, pla.Solver)
     # Both variables may exceed 0.25 because only the full allocation is constrained.
@@ -48,7 +49,7 @@ def test_required_arguments_and_keyword_only_options():
 
 @pytest.mark.parametrize("block", re.findall(r"^```pycon\n(.*?)^```$", CONTRACT, re.M | re.S))
 def test_contract_example(block):
-    example = doctest.DocTestParser().get_doctest(block, {}, "PLiRA", "API.md", 0)
+    example = doctest.DocTestParser().get_doctest(block, {}, "PLiRA", str(API), 0)
     assert doctest.DocTestRunner().run(example).failed == 0
 
 

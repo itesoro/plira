@@ -135,8 +135,9 @@ def relu(x: Number | Expression) -> float | Expression:
     Parameters
     ----------
     x : real scalar or Expression
-        A finite number, a parameter expression or an affine function
-        of the variables.
+        A finite number or an expression. In an objective, the argument
+        of a penalty must be affine in the variables. When reading a
+        solution, you may nest expressions such as `pla.relu(abs(x) - 1)`.
 
     Returns
     -------
@@ -159,9 +160,20 @@ def relu(x: Number | Expression) -> float | Expression:
     return Expression(x.model, "relu", left=x)
 
 
+def _plain_parameters(values: dict[str, Number]) -> dict[str, Number]:
+    """Use the same name lookup as declarations, without copying ordinary keyword arguments."""
+    for name in values:
+        if type(name) is not str:
+            plain = {str.__str__(key): value for key, value in values.items()}
+            if len(plain) != len(values):
+                raise TypeError("multiple values for the same parameter")
+            return plain
+    return values
+
+
 class Model:
     """
-    Describe a family of bounded optimization problems.
+    Model linear and convex piecewise-linear costs on bounded variables.
 
     A parameter is an input supplied by the caller. A variable is a
     decision made by the solver. Declare at least one variable and call
@@ -204,8 +216,12 @@ class Model:
         return x.ref
 
     def _register(self, name: str, sequence: list[str]) -> int:
-        if not isinstance(name, str) or not name or name in self._names:
-            raise ValueError(f"empty or duplicate name {name!r}")
+        if not isinstance(name, str):
+            raise ValueError("variable and parameter names must be strings")
+        # Store plain strings so a subclass cannot override name lookup or diagnostics.
+        name = str.__str__(name)
+        if not name or name in self._names:
+            raise ValueError("variable and parameter names must be unique and nonempty")
         self._names.add(name)
         sequence.append(name)
         return len(sequence) - 1
@@ -463,19 +479,19 @@ class Model:
 
         Examples
         --------
-        The two independent sums below cannot share a single solver.
+        The two different sums below cannot share a single solver.
         Fix the switches before use, then vary the target at each solve.
 
         >>> import plira as pla
         >>> m = pla.Model()
         >>> a, b, target = [m.parameter(name) for name in ("a", "b", "target")]
         >>> x, y, z = [m.variable(name, ub=10, integer=True) for name in "xyz"]
-        >>> m.minimize(a * abs(x - z - target) + b * abs(y - z - target), x + y + z)
+        >>> m.minimize(a*abs(x - z - target) + b*abs(y - z - target), x + y + z)
         >>> try:
         ...     m.compile()
         ... except pla.UnsupportedModel:
-        ...     print("Two independent sums")
-        Two independent sums
+        ...     print("Two different sums")
+        Two different sums
         >>> left = m.compile(a=1, b=0)
         >>> right = m.compile(a=0, b=1)
         >>> left.solve(target=3)[x, y, z], right.solve(target=4)[x, y, z]
@@ -485,6 +501,7 @@ class Model:
 
         if not self._variables or not self._objectives:
             raise ValueError("declare at least one variable and an objective")
+        fixed = _plain_parameters(fixed)
         unknown = fixed.keys() - set(self._parameters)
         if unknown:
             raise ValueError(f"unknown fixed parameters {sorted(unknown)}")

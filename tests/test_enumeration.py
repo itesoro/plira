@@ -22,7 +22,7 @@ def compare(solver, variables, params, feasible):
 
 @pytest.mark.parametrize("seed", range(16))
 def test_grid_optimum_including_fractional_kinks(seed):
-    rng = Random(469 * seed + 92)
+    rng = Random(469*seed + 92)
     for _ in range(10):
         n = rng.randrange(1, 5)
         bounds = [(rng.randrange(-3, 1), rng.randrange(0, 4)) for i in range(n)]
@@ -37,13 +37,13 @@ def test_grid_optimum_including_fractional_kinks(seed):
         m.constraint(total <= high, total >= low, xs[0] >= -2)
         m.minimize(
             sum(v * x for v, x in zip(costs, xs, strict=True))
-            + weight * abs(2 * (a - total))
-            + 4 * relu(b - total)
+            + weight*abs(2 * (a-total))
+            + 4*relu(b - total)
             + relu(total - b)
             + relu(c - xs[0])
-            + 2 * abs(b - xs[-1])
-            + 3 * relu(-xs[-1] + c)
-            + relu(-5 * xs[-1] - a)
+            + 2*abs(b - xs[-1])
+            + 3*relu(-xs[-1] + c)
+            + relu(-5*xs[-1] - a)
         )
         s = m.compile()
         grid = list(product(*(range(v, u + 1) for v, u in bounds)))
@@ -59,13 +59,13 @@ def test_grid_optimum_including_fractional_kinks(seed):
                     continue
                 feasible[t] = (
                     sum(v * x for v, x in zip(costs, t, strict=True))
-                    + w * abs(2 * (av - z))
-                    + 4 * max(0, bv - z)
+                    + w*abs(2 * (av-z))
+                    + 4*max(0, bv - z)
                     + max(0, z - bv)
                     + max(0, cv - t[0])
-                    + 2 * abs(bv - t[-1])
-                    + 3 * max(0, cv - t[-1])
-                    + max(0, -5 * t[-1] - av)
+                    + 2*abs(bv - t[-1])
+                    + 3*max(0, cv - t[-1])
+                    + max(0, -5*t[-1] - av)
                 )
             compare(s, tuple(xs), params, feasible)
 
@@ -75,23 +75,23 @@ def test_equal_ticks_after_scaling(step):
     m = Model()
     cap = m.parameter("cap")
     a = m.parameter("a")
-    x = m.variable("x", lb=-4 * step, ub=3 * step, step=step)
-    y = m.variable("y", lb=-2 * step, ub=2 * step, step=step / 2)
-    s = x - 2 * y
+    x = m.variable("x", lb=-4*step, ub=3*step, step=step)
+    y = m.variable("y", lb=-2*step, ub=2*step, step=step/2)
+    s = x - 2*y
     m.constraint(s <= cap, -s <= 2 * step)
-    m.minimize(abs(x - a) + 3 * relu(2 * y - a) + 2 * abs(s - step) + relu(-s + cap) - y)
+    m.minimize(abs(x - a) + 3*relu(2*y - a) + 2*abs(s - step) + relu(-s + cap) - y)
     solver = m.compile()
     for i, j in product(range(-6, 7), range(-12, 13)):
-        params = dict(cap=i * step / 2, a=j * step / 4)
+        params = dict(cap=i*step/2, a=j*step/4)
         limit, val = params.values()
         feasible = {}
         for u, v in product(range(-4, 4), range(-4, 5)):
-            xx, yy, z = u * step, v * step / 2, (u - v) * step
+            xx, yy, z = u * step, v * step / 2, (u-v) * step
             if -2 * step <= z <= limit:
                 feasible[xx, yy] = (
                     abs(xx - val)
-                    + 3 * max(0, 2 * yy - val)
-                    + 2 * abs(z - step)
+                    + 3*max(0, 2*yy - val)
+                    + 2*abs(z - step)
                     + max(0, limit - z)
                     - yy
                 )
@@ -103,13 +103,13 @@ def test_one_variable_many_unsorted_and_coincident_kinks():
     m = Model()
     x = m.variable("x", lb=-20, ub=20, integer=True)
     offsets = [rng.randint(-80, 80) / 4 for _ in range(800)]
-    m.minimize(sum(relu(x - t) + 2 * relu(t - x) for t in offsets))
+    m.minimize(sum(relu(x - t) + 2*relu(t - x) for t in offsets))
     solver = m.compile()
     compare(
         solver,
         (x,),
         {},
-        {(v,): sum(max(0, v - t) + 2 * max(0, t - v) for t in offsets) for v in range(-20, 21)},
+        {(v,): sum(max(0, v - t) + 2*max(0, t - v) for t in offsets) for v in range(-20, 21)},
     )
 
 
@@ -120,17 +120,17 @@ def test_many_terms_on_shared_axis_and_independent_terms():
     t = x - y
     centers = [rng.randint(-16, 16) / 4 for _ in range(110)]
     m.minimize(
-        2 * x - y + sum(abs(t - c) + relu(c - z) + 2 * relu(z - c) + relu(-t + c) for c in centers)
+        2*x - y + sum(abs(t - c) + relu(c - z) + 2*relu(z - c) + relu(-t + c) for c in centers)
     )
     compare(
         m.compile(),
         (x, y, z),
         {},
         {
-            (i, j, k): 2 * i
+            (i, j, k): 2*i
             - j
             + sum(
-                abs(i - j - c) + max(0, c - k) + 2 * max(0, k - c) + max(0, j - i + c)
+                abs(i - j - c) + max(0, c - k) + 2*max(0, k - c) + max(0, j - i + c)
                 for c in centers
             )
             for i, j, k in product(range(-4, 5), repeat=3)
@@ -143,7 +143,7 @@ def test_box_with_multiple_independent_variables_and_scales():
     a = m.variable("a", lb=-6, ub=3, integer=True)
     b = m.variable("b", lb=-3, ub=4)
     c = m.variable("c", lb=-1, ub=1, step=0.125)
-    m.minimize(abs(a + 4.4) + relu(a) + 2 * abs(b - 3.1) + 3 * abs(c + 0.365))
+    m.minimize(abs(a + 4.4) + relu(a) + 2*abs(b - 3.1) + 3*abs(c + 0.365))
     s = m.compile()
     assert s.solve()[a, b, c] == (-4, 3.1, -0.375)
 

@@ -46,7 +46,7 @@ def test_repeated_variables_share_the_same_scaling():
     m = Model()
     x = m.variable("x", ub=8)
     y = m.variable("y", ub=8)
-    m.constraint(3 * x - 2 * x - y <= 2, robust=True)
+    m.constraint(3*x - 2*x - y <= 2, robust=True)
     m.minimize(-x - y)
     assert m.compile().solve()[x, y] == (2.0, 8.0)
 

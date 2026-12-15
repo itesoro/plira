@@ -69,6 +69,6 @@ def rank_intervals(p: Program, w: Workspace, n: int, intervals: int) -> None:
                 if left[i] != left[prev] or right[i] != right[prev]:
                     r += 1
             rank[i] = r
-        levels = (levels + 1) // 2
+        levels = (levels+1) // 2
     for j in range(intervals):
         w.keys[j] = rank[last_change[j]] - rank[0]

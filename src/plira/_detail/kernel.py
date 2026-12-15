@@ -178,11 +178,11 @@ def _events(p: Program, w: Workspace) -> int:
             if not math.isfinite(step):
                 return -1
             if target - lo < hi - target:
-                r = (target - lo) / step
-                middle = left * r + right * (1.0 - r)
+                r = (target-lo) / step
+                middle = left*r + right*(1.0-r)
             else:
-                r = (hi - target) / step
-                middle = left * (1.0 - r) + right * r
+                r = (hi-target) / step
+                middle = left*(1.0-r) + right*r
             count = _event(w, count, i, slot, k, left, middle)
             count = _event(w, count, i, slot, k + 1.0, middle, right)
         elif z <= w.lower[i]:
