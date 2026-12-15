@@ -5,22 +5,23 @@
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-blue)](pyproject.toml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-**PLiRA minimizes linear and convex piecewise-linear costs in Python.**
+**PLiRA (Piecewise Linear Resource Allocation)** minimizes linear and convex piecewise-linear costs in Python.
 Each variable has bounds and can have its own cost. You can also put limits and costs on one shared sum, such as `x + y` or `x + y - z`.
+PLiRA solves this [special case of the resource allocation problem (RAP)](#which-models-work) for continuous, integer and fixed-step variables.
+
+Compile the model once with `m.compile()`, then call `solve()` as prices, demand or limits change.
+
+- **18.4 µs per Python call** after warm-up on our [four-store integer benchmark](#performance), compared with **5.96 ms** for CVXPY with HiGHS (**324×**).
+- [**`O(p + N log N)` worst-case time per solve**](docs/algorithm.md#cost-of-one-solve) after warm-up, including integer models. `N` counts compiled model entries such as variables, constraints and cost terms. `p` counts inputs and scalar operations. The bound is independent of the number of grid points.
+
+In a fresh process, the first `solve()` compiles or loads the Numba kernel.
+On that benchmark, building the model and solving once took **15.2 s** with an empty cache or **0.51 s** with a populated cache.
 
 | For bounded continuous variables | Supported | Unsupported as written |
 | --- | --- | --- |
 | Cost | `3*x + abs(y - 4)` | `3*x + (y - 4)**2` |
 | Limit | `x + y <= 10` | `2*x + 3*y <= 10` |
 | Two limits | `x + y >= 4`, `x + y <= 10` | `x + y >= 4`, `y + z <= 10` |
-
-PLiRA also supports integers and fixed steps such as 0.25.
-[Check the model rules](#which-models-work) for steps, subtotals and multiple costs.
-
-Check the model once with `m.compile()`, then call `solve()` with new prices, demand or limits.
-The first `solve()` compiles or loads the Numba kernel.
-On a [four-store integer problem](#performance), a Python call took **18.4 µs** after warm-up versus **5.96 ms** with CVXPY and HiGHS.
-Building and solving the first PLiRA model took **15.2 s** with an empty Numba cache or **0.51 s** with a populated cache.
 
 [Install](#install) · [Meet a target at minimum cost](#meet-a-target-at-minimum-cost) · [Size two hedged orders](#size-two-hedged-orders) · [Documentation](#documentation)
 
@@ -80,6 +81,9 @@ When the target rises to 12, the dock limit leaves two units unfilled.
 If no order satisfies the constraints, `solve()` raises [`pla.SolveError`](docs/api-reference.md#errors).
 
 ## Which models work?
+
+Finding the cheapest way to [split an order for eight units between two suppliers](#meet-a-target-at-minimum-cost) is a classic resource allocation problem.
+PLiRA [reduces supported models](docs/algorithm.md#reduction-to-one-equality) to a single-resource RAP with separable convex piecewise-linear costs and optional bounds on disjoint subtotals.
 
 - Variables are continuous by default. Set an upper bound `ub` for each one. The lower bound `lb` defaults to zero. Use `integer=True` for whole units or `step=0.25` for quarter units.
 - Use linear terms and nonnegative multiples of `abs(x - target)` or `pla.relu(x - cap)` in costs. `pla.relu(t)` means `max(0, t)`. To maximize concave piecewise-linear profit, minimize its negative.
@@ -184,11 +188,12 @@ Both libraries reuse their models as stock and demand change.
 | Continuous quantities | **17.9 µs** | 1.20 ms with Clarabel | 67× |
 
 Startup can outweigh those savings on short runs. On the integer workload, the [estimated break-even point](docs/benchmarks.md#startup-cost) was about 2,600 calls with an empty Numba cache and 82 with a populated cache.
-[Reproduce the comparison](docs/benchmarks.md#reproduce-the-comparison) or [see how solve time scales](docs/benchmarks.md#scaling).
+[Reproduce the comparison](docs/benchmarks.md#reproduce-the-comparison) with the same package versions and inputs.
 
-After warm-up, one solve takes [`O(p + N log N)` time](docs/algorithm.md#cost-of-one-solve).
-Here `p` counts inputs and scalar operations and `N` counts entries in the compiled model.
-The number of possible grid values does not affect that bound.
+The [algorithm](docs/algorithm.md#marginal-costs) sorts intervals of constant marginal cost.
+Raising an integer upper bound from 10 to 1,000,000 adds no model entries. Adding a new price tier does.
+One solve uses `O(p + N)` space.
+In a separate [scaling benchmark](docs/benchmarks.md#scaling) with fixed inputs and two penalties per variable, solving and reading all 2,048 integer variables took **1.72 ms** after warm-up.
 
 ## Documentation
 
