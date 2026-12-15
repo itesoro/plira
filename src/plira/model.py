@@ -421,15 +421,21 @@ class Model:
                     raise TypeError("expected comparisons (<=, >=, ==) from this model")
                 rows.append(constraint)
         else:
-            lower = self._parameter_expr(lb) if lb is not None else None
-            upper = self._parameter_expr(ub) if ub is not None else None
+            expressions: list[Expression] = []
             for expr in constraints:
                 if not isinstance(expr, Expression):
                     raise TypeError("pass expressions when using lb or ub")
-                if lower is not None:
-                    rows.append(expr >= lower)
-                if upper is not None:
-                    rows.append(expr <= upper)
+                expressions.append(self._expr(expr))
+            lower = self._parameter_expr(lb) if lb is not None else None
+            upper = self._parameter_expr(ub) if ub is not None else None
+            # Only roll back generated comparisons. Numeric conversions may
+            # have created expressions that the caller still holds.
+            with self._tape.transaction():
+                for expression in expressions:
+                    if lower is not None:
+                        rows.append(expression >= lower)
+                    if upper is not None:
+                        rows.append(expression <= upper)
         self._constraints.extend((row, robust) for row in rows)
 
     def minimize(self, objective: Number | Expression, *priorities: Number | Expression) -> None:

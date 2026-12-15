@@ -37,6 +37,7 @@ A previous solution with a budget of five still holds the split `(3, 2)`.
 
 The signatures below specify parameter names, order, calling conventions and defaults.
 An invalid call signature raises `TypeError`.
+If a public operation raises an exception, it leaves the observable state of every PLiRA object unchanged.
 All names prefixed with `pla.` here are exported at package level.
 Public calls support static type checking with the input and result types described below.
 The internal representation of expressions, the organization of modules and exception messages are unspecified.

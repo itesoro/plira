@@ -1,6 +1,8 @@
 """Scalar operations shared by symbolic model construction and specialization."""
 
 import math
+from collections.abc import Iterator
+from contextlib import contextmanager
 from numbers import Integral, Real
 
 from . import types as op
@@ -33,6 +35,21 @@ class Tape:
         self._indices: dict[tuple[int, int, int, float, float], int] = {}
         self.const(0.0)
         self.const(1.0)
+
+    @contextmanager
+    def transaction(self) -> Iterator[None]:
+        """Discard newly interned operations if a model edit fails."""
+        start = len(self.ops)
+        try:
+            yield
+        except BaseException:
+            # put() inserts one key per operation, in reference order.
+            while len(self._indices) > start:
+                self._indices.popitem()
+            del self.ops[start:]
+            del self.values[start:]
+            del self.tails[start:]
+            raise
 
     def put(self, kind: int, a: int, b: int = 0, *, value: float = 0.0, tail: float = 0.0) -> int:
         key = (kind, a, b, value, tail)
