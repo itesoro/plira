@@ -1,7 +1,6 @@
 # Development
 
 [API reference](api-reference.md) defines the public contract.
-Read [AGENTS.md](../AGENTS.md) before changing code or tests.
 Use the [Review guidelines](review-guidelines.md) to check a proposed change.
 
 ## Verify a checkout
