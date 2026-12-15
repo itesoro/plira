@@ -256,7 +256,7 @@ class Model:
             Maximum value. May depend on parameters only.
         step : positive real scalar, optional
             Restrict the variable to `x = step * k` for integer `k`.
-            The grid starts at zero even when the lower bound is nonzero.
+            The grid is anchored at zero even when the lower bound is nonzero.
             Without a step or an integer restriction, x is continuous.
         integer : bool, optional
             Use unit steps when true. Mutually exclusive with `step`.

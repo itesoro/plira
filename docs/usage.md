@@ -1,6 +1,7 @@
-# Using PLiRA
+# PLiRA usage guide
 
-Each example runs independently after installing PLiRA.
+Each example runs independently after [installing PLiRA](../README.md#install).
+Two complete scripts show how to [split stock using demand forecasts](../examples/inventory.py) and [schedule lab time in 15-minute increments](../examples/lab_time.py).
 
 ## Priorities and costs
 
@@ -34,8 +35,8 @@ No increase in profit can justify leaving another prepaid order unfilled.
 
 A room has ten seats.
 Six guests would like to enter and four people plan to leave.
-Some arrivals or departures may be delayed.
-With eight seats occupied, admitting all six guests would be safe only if all four departures happen first.
+With eight seats occupied, all six guests fit once the four people have left.
+If departures are delayed, how many guests can enter immediately?
 
 ```python
 import plira as pla
@@ -64,7 +65,8 @@ The first solver retains the original constraints.
 A lab has three independent workstations, one per group.
 Each group can use its workstation for up to three hours.
 Depending on the day, either groups A and B or groups B and C share an instructor.
-Aim for four hours of instruction in total.
+The third group works independently.
+First, aim for four hours between the two groups that share an instructor.
 Then maximize total workstation use, breaking ties in favor of A, then B.
 
 ```python
@@ -82,6 +84,9 @@ tuesday = m.compile(ab=0, bc=1)
 print(monday.solve(hours=4)[a, b, c])   # (3, 1, 3)
 print(tuesday.solve(hours=4)[a, b, c])  # (3, 3, 1)
 ```
+
+On Monday, A and B share four hours. On Tuesday, B and C share four hours.
+Both schedules use seven workstation hours in total.
 
 Fixing a switch at zero removes its term before the structure check.
 Each solver keeps its own fixed inputs.

@@ -29,9 +29,12 @@ def build(margins, *, integer=True):
 
 
 if __name__ == "__main__":
+    # Margins stay fixed. Stock and demand forecasts can change on each call.
     # A earns $6 per sale and can sell 3 or 9 units. B earns $4 and can sell 5 or 8.
     model, shipments = build([6, 4])
     solver = model.compile()
     forecast = dict(low_0=3, high_0=9, low_1=5, high_1=8)
     print(solver.solve(stock=8, **forecast)[shipments])  # (3, 5)
     print(solver.solve(stock=10, **forecast)[shipments])  # (5, 5)
+    forecast["low_0"] = 5
+    print(solver.solve(stock=8, **forecast)[shipments])  # (5, 3)
